@@ -10,6 +10,10 @@ The front-of-house desk in the AV room works: eight channels and a main fader. D
 
 The Writing room holds two pieces: the essay behind the mirror, and the paper *El Elyon / Yahweh / Logos* on the lectern to its right, with its notes linked both ways and the original PDF one click away.
 
+You have a body, though you only ever see it in the Writing room's mirror and in the print the darkroom takes of you: a thin, bone-pale figure, close to a stick drawing, whose eyes are open all the way round the iris and look straight ahead. The mirror is a true reflection, so it stands where you stand and walks when you walk.
+
+Coming back from the fourth room, the dark figure takes the far side of the wheel and keeps it: where you are at twelve o'clock it is at six, at three it is at nine. The wheel sits exactly on that line, so where it would hide the figure, the figure leans out past the rim just far enough to keep its eyes on you. It stays until you leave the hub.
+
 ## Run it
 
 It is a static site with no build step. Serve the repository root with anything:
@@ -49,6 +53,7 @@ js/main.js          game loop and the director (wheel, doors, alerts, ending)
 js/world.js         the hub, the wheel, doors and corridors
 js/rooms.js         one builder per section
 js/jail.js          the ending: the cell block, the guest, the tape that drives it
+js/body.js          the player's own figure, seen only in the mirror and in the darkroom print
 js/desk.js          the mixing desk as an object: panel, meters, what a click lands on
 js/mixer.js         the mixing desk as sound: channels, faders, the loop
 js/build.js         geometry kit: quads and boxes with baked vertex lighting
@@ -69,3 +74,5 @@ images/ media/      the site's own photos, audio and video; `images/thumbs` and
 To change what a room says or links to, edit `js/data.js`. To change what a room looks like, edit its builder in `js/rooms.js`.
 
 Progress lasts for the browser session, as on the original site. **File → Rewind tape** starts over.
+
+Not listed anywhere in the game: `⌘1` … `⌘8` (`Ctrl` on keyboards without `⌘`) jumps straight into that room, as though every room before it had been seen. It also works from the cell.

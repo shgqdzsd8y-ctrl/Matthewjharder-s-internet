@@ -10,6 +10,7 @@ import {
 import { SECTIONS, EXIT } from './data.js';
 import { ROOMS } from './rooms.js';
 import { Jail } from './jail.js';
+import { Body } from './body.js';
 
 export const HUB_A = 7.5;      // hub apothem (centre to wall)
 export const HUB_H = 4.4;
@@ -54,6 +55,14 @@ export class World {
     this.jail.zone.group.visible = true;
     this.watcher.visible = false;
     this.feedFigure.visible = false;
+  }
+
+  /** And back: the building as the doors currently stand. */
+  leaveJail() {
+    this.jail.zone.group.visible = false;
+    this.hub.group.visible = true;
+    for (const d of this.doors) this.zones[d.k].group.visible = d.open;
+    this.watcher.visible = false;
   }
 
   // ── hub ────────────────────────────────────────────────────
@@ -229,6 +238,9 @@ export class World {
     };
     this.watcher = make(0);
     this.feedFigure = make(1);
+    // and you: only ever seen in a mirror or through a lens
+    this.body = new Body();
+    this.scene.add(this.body.group);
   }
 
   /** Turn a billboard to face a point. */
@@ -238,23 +250,28 @@ export class World {
 
   /**
    * An in-world camera rendering into a texture. `update(cam, game)` positions the
-   * camera each time it fires and returns false to skip the frame.
+   * camera each time it fires and returns false to skip the frame. `body`: this
+   * camera sees the player standing where the player stands.
    */
-  addFeed({ w = 128, h = 96, fov = 60, fps = 10, update, after }) {
+  addFeed({ w = 128, h = 96, fov = 60, fps = 10, body = false, update, after }) {
     const rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const cam = new THREE.PerspectiveCamera(fov, w / h, 0.1, 60);
     cam.layers.enable(1);            // sees what only cameras see
-    const feed = { rt, cam, texture: rt.texture, fps, update, after, acc: 1, w, h };
+    const feed = { rt, cam, texture: rt.texture, fps, body, update, after, acc: 1, w, h };
     this.feeds.push(feed);
     return feed;
   }
 
   renderFeeds(renderer, dt) {
+    const game = this.game, body = this.body;
+    body.pose(game.player, dt);
+    body.light.value = this.zoneOf(game.zone).light.value;
     for (const f of this.feeds) {
       f.acc += dt;
       if (f.acc < 1 / f.fps) continue;
-      if (f.update(f.cam, this.game) === false) continue;
+      if (f.update(f.cam, game) === false) continue;
       f.acc = 0;
+      body.group.visible = f.body;
       const rw = G.uRes.value.x, rh = G.uRes.value.y;
       G.uRes.value.set(f.w, f.h);
       this.feedFigure.rotation.y = Math.atan2(
@@ -264,6 +281,7 @@ export class World {
       G.uRes.value.set(rw, rh);
       f.after?.();
     }
+    body.group.visible = false;
     renderer.setRenderTarget(null);
   }
 

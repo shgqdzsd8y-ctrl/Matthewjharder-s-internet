@@ -275,6 +275,34 @@ Object.assign(GEN, {
   }),
   lamp: () => make(16, 16, 179, (g) => { g.fillStyle = '#ffe9b0'; g.fillRect(0, 0, 16, 16); }),
   red: () => make(8, 8, 181, (g) => { g.fillStyle = '#ff2a10'; g.fillRect(0, 0, 8, 8); }),
+  // you, as mirrors and cameras see you: bone-pale, with joints a shade darker
+  bodySkin: () => make(16, 16, 191, (g, r, w, h) => { noise(g, w, h, r, [126, 121, 111], 6); }),
+  bodyJoint: () => make(8, 8, 193, (g, r, w, h) => { noise(g, w, h, r, [66, 61, 56], 5); }),
+  bodyHand: () => make(12, 20, 197, (g, r, w, h) => {
+    noise(g, w, h, r, [126, 121, 111], 6);
+    g.fillStyle = '#3a342e';
+    for (const x of [3, 6, 9]) g.fillRect(x, 9, 1, 11);          // fingers
+  }),
+  // the face, without its eyes (they are their own, self-lit, panels)
+  bodyFace: () => make(46, 44, 199, (g, r, w, h) => {
+    noise(g, w, h, r, [126, 121, 111], 5);
+    g.fillStyle = 'rgba(30,22,18,0.4)';
+    for (const cx of [11.5, 34.5]) { g.beginPath(); g.ellipse(cx, 22, 11, 11.5, 0, 0, 7); g.fill(); }   // hollows
+    g.fillStyle = '#4a423a'; g.fillRect(21, 34, 1, 2); g.fillRect(24, 34, 1, 2);                         // nostrils
+    g.fillStyle = '#2c2520'; g.fillRect(17, 40, 12, 1);                                                  // mouth: a flat line
+  }),
+  // one eye, open as far as it goes: white the whole way round a small iris
+  bodyEye: () => {
+    const c = canvas(20, 20); const g = c.getContext('2d');
+    g.fillStyle = '#0d0907'; g.beginPath(); g.arc(10, 10, 9.7, 0, 7); g.fill();     // lid line
+    g.fillStyle = '#f6f3e8'; g.beginPath(); g.arc(10, 10, 8.6, 0, 7); g.fill();     // sclera
+    g.fillStyle = '#241a12'; g.beginPath(); g.arc(10, 10, 3.1, 0, 7); g.fill();     // iris and pupil, dead centre
+    // canvas edges are soft; the cut-out wants every pixel either in or out
+    const img = g.getImageData(0, 0, 20, 20);
+    for (let k = 3; k < img.data.length; k += 4) img.data[k] = img.data[k] > 110 ? 255 : 0;
+    g.putImageData(img, 0, 0);
+    return toTexture(c, false);
+  },
   pointer: () => {
     const c = canvas(32, 32); const g = c.getContext('2d');
     g.fillStyle = '#cc2200'; g.strokeStyle = '#5c1000'; g.lineWidth = 2;

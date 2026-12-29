@@ -14,6 +14,10 @@ import { probe, readable } from './net.js';
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
 const SPAWN = { x: 0, z: 4.6, yaw: 0 };
+// The thing that stands opposite you in the hub stays in the lit ring round the wheel.
+const OPPOSITE = { near: 3.0, far: 4.4 };
+// The wheel from above: the strip of floor a line of sight cannot cross at head height.
+const WHEEL_SHADOW = { x: 1.72, z: 0.26 };
 const FIRST_DIALOG_KEY = 'portfolio_enter_first_dialog_done';
 
 class Game {
@@ -67,6 +71,7 @@ class Game {
 
     this.restore();
     this.bindExitLink();
+    this.bindSkip();
     this.enterGate();
     this.frame = this.frame.bind(this);
     requestAnimationFrame(this.frame);
@@ -76,6 +81,14 @@ class Game {
   restore() {
     const s = this.state, w = this.world;
     for (let k = 0; k < s.opened; k++) w.openDoor(k, true);
+    this.syncWheel();
+    // everything seen: there is no hub to come back to any more
+    if (s.complete || s.finale) this.goJail(true);
+  }
+
+  /** Signs, wheel and counter as the saved progress has them. */
+  syncWheel() {
+    const s = this.state, w = this.world;
     for (let k = 0; k < 8; k++) w.refreshSign(k);
     if (s.opened > 0) {
       const last = s.opened - 1;
@@ -84,8 +97,6 @@ class Game {
       w.setReadout('▶ ' + SECTIONS[last].label.toUpperCase());
     }
     this.ui.setProgress(s.count);
-    // everything seen: there is no hub to come back to any more
-    if (s.complete || s.finale) this.goJail(true);
   }
 
   /** The SYSTEM_ALERT.EXE gate from the original site: it also unlocks audio. */
@@ -219,6 +230,48 @@ class Game {
 
   bindExitLink() {
     $('exit-link').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.exitToHub(); });
+  }
+
+  // ── the level skip ──────────────────────────────────────────
+  /** ⌘1 … ⌘8, or Ctrl where the keyboard has no ⌘. It is in no menu and no help text. */
+  bindSkip() {
+    addEventListener('keydown', (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !this.started) return;
+      const m = /^(?:Digit|Numpad)([1-8])$/.exec(e.code);
+      if (!m) return;
+      e.preventDefault();                    // otherwise the browser changes tab
+      if (!e.repeat) this.warp(+m[1] - 1);
+    }, true);
+  }
+
+  /** Straight into room k, as though every room before it had been seen. */
+  warp(k) {
+    if (!this.started || this.exiting || this.spin) return;
+    const s = this.state, w = this.world;
+    while (this.ui.open) this.ui.closeTop();
+    if (this.jailed) { w.jail.leave(); w.leaveJail(); this.jailed = false; }
+    // whatever was going on where you were, stops
+    if (typeof this.zone === 'number') w.rooms[this.zone].onLeave?.();
+    this.sound.stopSting(0.2);
+    this.music.tapeStop();
+    this.mixer.leave();
+    w.watcher.visible = false;
+    this.watch = null;
+    this.grab = null;
+    this.zone = 'hub';                       // so that the room is walked into afresh on the next frame
+    this.inRoom = false;
+    // the rooms before it count as seen, and every door as far as this one stands open
+    for (let i = 0; i < k; i++) s.visited.add(SECTIONS[i].slug);
+    s.opened = Math.max(s.opened, k + 1);
+    s.save();
+    for (let i = 0; i < s.opened; i++) w.openDoor(i, true);
+    this.syncWheel();
+    const f = w.frames[k], at = f.P(0, 0, COR_L + 1.0);
+    this.player.keys.clear();                // ⌘ swallows key-up events: nothing may be left held down
+    this.player.teleport(at.x, at.z, Math.atan2(-f.ad.x, -f.ad.z));
+    this.fx.static(0.5);
+    this.sound.static(0.4, 0.18);
+    this.unlockTape();
   }
 
   // ── helpers the rooms use ───────────────────────────────────
@@ -427,12 +480,24 @@ class Game {
     const n = s.count;
     if (n === 4 && !this.fired.has('cursor')) {
       this.fired.add('cursor');
-      this.later(1.0, () => { this.alert(MESSAGES[14], { progress: true }); this.player.yawKick = REDUCED_MOTION ? 0 : 1.4; });
+      this.later(1.0, () => {
+        this.alert(MESSAGES[14], { progress: true });
+        // "Your cursor moved before you did": the view drifts, by itself, onto what is standing across the room
+        let kick = 1.4;
+        if (this.watch?.opposite) {
+          const p = this.player.pos, w = this.world.watcher.position;
+          let turn = Math.atan2(-(w.x - p.x), -(w.z - p.z)) - this.player.yaw;
+          turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+          kick = Math.max(-2.7, Math.min(2.7, turn * 3));       // the kick decays, and adds up to a third of itself
+        }
+        this.player.yawKick = REDUCED_MOTION ? 0 : kick;
+      });
     } else {
       const pool = MESSAGES.filter((m, i) => i !== 0 && i !== 10 && i !== 14);
       this.later(0.9, () => this.alert(pool[Math.floor(Math.random() * pool.length)], { progress: true }));
     }
     if ((n === 2 || n === 5 || n === 7) && typeof prev === 'number') this.glimpse(prev);
+    if (n === 4 && !this.fired.has('opposite')) { this.fired.add('opposite'); this.oppose(); }
     if (n === 6) this.blackout();
   }
 
@@ -446,9 +511,62 @@ class Game {
     this.sound.drone(2.4);
   }
 
+  /**
+   * After the fourth room it takes the far side of the wheel and keeps it: where you
+   * stand at twelve o'clock it stands at six, at three it stands at nine, as near or as
+   * far from the middle as you are. It stays until you leave the hub.
+   */
+  oppose() {
+    this.world.watcher.visible = true;
+    this.watch = { opposite: true, t: 0, lean: 0, side: 1 };
+    this.sound.drone(2.4);
+    this.updateWatch(0);
+  }
+
+  /** Could you see its head from where you are, or is the wheel in the way? (Seen from above.) */
+  wheelHides(p, x, z) {
+    const dx = x - p.x, dz = z - p.z;
+    let t0 = 0, t1 = 1;
+    for (const [o, d, h] of [[p.x, dx, WHEEL_SHADOW.x], [p.z, dz, WHEEL_SHADOW.z]]) {
+      if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) return false; continue; }
+      const a = (-h - o) / d, b = (h - o) / d;
+      t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+      if (t0 > t1) return false;
+    }
+    return true;
+  }
+
+  updateOpposite(dt) {
+    const w = this.world.watcher, st = this.watch, p = this.player.pos;
+    if (this.zone !== 'hub') { w.visible = false; this.watch = null; return; }
+    const r = Math.hypot(p.x, p.z);
+    if (r < 0.2) return;
+    const rc = Math.max(OPPOSITE.near, Math.min(OPPOSITE.far, r));
+    const base = Math.atan2(-p.x, -p.z);                 // straight through the middle from you
+    // The wheel sits exactly on that line. Where it would hide the thing, it leans out past
+    // the rim, by as little as lets it keep its eyes on you, on whichever side is nearer.
+    const need = (side) => {
+      for (let a = 0; a <= 1.4; a += 0.035) {
+        const ang = base + side * a;
+        if (!this.wheelHides(p, Math.sin(ang) * rc, Math.cos(ang) * rc)) return a;
+      }
+      return 1.4;
+    };
+    let lean = need(st.side);
+    const other = need(-st.side);
+    if (other < lean - 0.2) { st.side = -st.side; lean = other; }      // it only changes sides when that is clearly shorter
+    const want = st.side * lean;
+    const step = dt > 0 ? Math.min(1, dt * 5) : 1;
+    st.lean += (want - st.lean) * step;
+    const ang = base + st.lean;
+    w.position.set(Math.sin(ang) * rc, 0, Math.cos(ang) * rc);
+    this.world.face(w, p);
+  }
+
   updateWatch(dt) {
     const w = this.world.watcher, st = this.watch;
     st.t += dt;
+    if (st.opposite) { this.updateOpposite(dt); return; }
     this.world.face(w, this.player.pos);
     const dist = Math.hypot(w.position.x - this.player.pos.x, w.position.z - this.player.pos.z);
     if (this.lookDot({ x: w.position.x, y: 1.5, z: w.position.z }) > 0.9) st.seen += dt;

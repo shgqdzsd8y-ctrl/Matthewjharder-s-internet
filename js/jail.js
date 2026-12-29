@@ -210,6 +210,16 @@ export class Jail {
     s.wait = 3.4;             // a few seconds of him just standing there
   }
 
+  /** Taken out again (the level skip): the tape stops where it is. */
+  leave() {
+    const s = this.seq;
+    s.on = false; s.wait = -1;
+    this.video.pause();
+    if (this.gain) this.game.sound.ramp(this.gain, 0, 0.05);
+    if (this.vtex) this.monitor.setMap(this.world.staticTex.texture);
+    this.world.watcher.visible = false;
+  }
+
   /** Load the tape and wire its sound into the bus. Needs the audio context to exist. */
   prepare() {
     if (this.ready) return;

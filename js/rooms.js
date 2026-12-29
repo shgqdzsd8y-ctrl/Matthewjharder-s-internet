@@ -263,7 +263,7 @@ function photography(f, sec, world, game) {
   // One more print develops in the last tray after the flash: a picture taken of you.
   const st = { phase: 0, arm: false };
   const shot = world.addFeed({
-    w: 96, h: 96, fov: 48, fps: 1000,
+    w: 96, h: 96, fov: 48, fps: 1000, body: true,
     update: (cam) => {
       if (!st.arm) return false;
       st.arm = false;
@@ -278,7 +278,7 @@ function photography(f, sec, world, game) {
       return true;
     },
   });
-  const print = f.dynPanel(shot.texture, -3.0, 0.985, 9.6, '+y', 0.54, 0.54, { up: '+x', tint: [2.6, 2.2, 2.2] });
+  const print = f.dynPanel(shot.texture, -3.0, 0.985, 9.6, '+y', 0.54, 0.54, { up: '-x', tint: [2.6, 2.2, 2.2] });   // the right way up from the bench
   print.mesh.layers.set(2);
   print.visible = false;
   f.hit(-3.0, 1.0, 9.6, 0.7, 0.4, 0.8, {
@@ -513,33 +513,42 @@ function writing(f, sec, world, game) {
   // the black mirror
   const MX = 0, MY = 1.5, MD = 9.96;
   f.panel(tex('wood'), MX, MY, 9.985, '-d', 1.36, 2.06, { tint: [1.3, 1.0, 0.5], emit: 0.04 });
+  const MW = 1.1, MH = 1.8;
   const st = { gaze: 0, done: false, dist: 4 };
   const mirrorPos = f.P(MX, MY, MD - 0.05);
-  const normal = f.N('-d');
+  const glass = f.P(MX, MY, MD);
+  const normal = f.N('-d');                                   // out of the glass, into the room
+  const across = V(-normal.z, 0, normal.x);                   // the reflection camera's right
   const feed = world.addFeed({
-    w: 80, h: 128, fov: 62, fps: 12,
+    w: 256, h: 416, fps: 20, body: true,
     update: (cam) => {
       if (game.zone !== z.id) return false;
       const e = game.player.eye;
-      if (e.distanceTo(mirrorPos) > 7) return false;
-      // look back into the room along the reflection of the viewer's line of sight
-      const v = V(mirrorPos.x - e.x, mirrorPos.y - e.y, mirrorPos.z - e.z).normalize();
-      const r = v.clone().addScaledVector(normal, -2 * v.dot(normal));
-      cam.position.copy(mirrorPos);
-      cam.lookAt(mirrorPos.x + r.x, mirrorPos.y + r.y, mirrorPos.z + r.z);
+      const out = (e.x - glass.x) * normal.x + (e.z - glass.z) * normal.z;      // how far in front of the glass
+      if (out < 0.05 || e.distanceTo(mirrorPos) > 7) return false;
+      // A true reflection: the camera is the viewer's eye mirrored through the glass, and
+      // the frame of the mirror is its window. So you are in it, standing where you stand.
+      cam.position.set(e.x - 2 * out * normal.x, e.y, e.z - 2 * out * normal.z);
+      cam.lookAt(cam.position.x + normal.x, cam.position.y, cam.position.z + normal.z);
+      const sx = (glass.x - e.x) * across.x + (glass.z - e.z) * across.z, sy = glass.y - e.y;
+      cam.projectionMatrix.makePerspective(sx - MW / 2, sx + MW / 2, sy + MH / 2, sy - MH / 2, out, 60);
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       const show = st.gaze > 1.4 && !st.done;
       world.feedFigure.visible = show;
       if (show) {
-        // it stands in the reflection, where your own would be, and nowhere in the room
-        const h = V(r.x, 0, r.z).normalize();
-        const hx = Math.abs(h.dot(f.ax)), hd = Math.abs(h.dot(f.ad));
-        const reach = Math.min(st.dist + 0.5, hx > 1e-3 ? 2.1 / hx : 99, hd > 1e-3 ? (MD - 5.4) / hd : 99);
-        world.feedFigure.position.set(mirrorPos.x + h.x * reach, 0, mirrorPos.z + h.z * reach);
+        // it is in the reflection, coming up behind your own, and nowhere in the room
+        const l = f.toLocal(game.player.pos);
+        const bx = l.x - MX, bd = l.d - MD, bl = Math.hypot(bx, bd) || 1;      // from the glass to you
+        let x = l.x + (bx / bl) * st.dist - (bd / bl) * 0.3;                   // behind you, at your shoulder
+        const d = l.d + (bd / bl) * st.dist + (bx / bl) * 0.3;
+        const lim = d < D0 + 0.3 ? 0.6 : 2.1;                                  // it comes in by the door
+        x = Math.max(-lim, Math.min(lim, x));
+        world.feedFigure.position.copy(f.P(x, 0, d));
       }
       return true;
     },
   });
-  const mirror = f.dynPanel(feed.texture, MX, MY, MD, '-d', 1.1, 1.8, { uv: [1, 0, 0, 1], tint: [0.8, 0.8, 0.95] });
+  const mirror = f.dynPanel(feed.texture, MX, MY, MD, '-d', MW, MH, { uv: [1, 0, 0, 1], tint: [0.8, 0.8, 0.95] });
   mirror.mesh.layers.set(2);
 
   const open = () => game.ui.openEssay(sec, {
