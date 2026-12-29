@@ -3,6 +3,7 @@
 // link is a real <a href>, so it works with long-press, middle-click and screen readers.
 import { SECTIONS, FINALE, EXIT, SITE_TITLE, AUDIO } from './data.js';
 import { ESSAY_HTML } from './essay.js';
+import { PAPER_HTML } from './paper.js';
 import { IN_PREVIEW, net, readable } from './net.js';
 
 function el(tag, attrs = {}, ...kids) {
@@ -280,11 +281,12 @@ export class UI {
     });
   }
 
-  /** The long paper. It is fetched when first opened; its notes link both ways inside the window. */
+  /** The long paper. Its notes link both ways inside the window. */
   openPaper(sec, { onClose } = {}) {
     const p = sec.paper;
-    const paper = el('article', { class: 'paper paper--ms', tabindex: '0' }, el('p', { class: 'meta', text: 'Loading…' }));
-    const jump = el('select', { class: 'win98-select', 'aria-label': 'Jump to a section' }, el('option', { value: '', text: 'Jump to…' }));
+    const paper = el('article', { class: 'paper paper--ms', html: PAPER_HTML, tabindex: '0' });
+    const jump = el('select', { class: 'win98-select', 'aria-label': 'Jump to a section' }, el('option', { value: '', text: 'Jump to…' }),
+      [...paper.querySelectorAll('h2')].map((h) => el('option', { value: h.id, text: h.textContent })));
     const show = (id, where = 0) => {
       const t = id && paper.querySelector(`[id="${id}"]`);
       if (!t) return null;
@@ -302,12 +304,6 @@ export class UI {
       if (!t) return;
       const mark = t.closest('li') || t;
       mark.classList.remove('is-target'); void mark.offsetWidth; mark.classList.add('is-target');
-    });
-    import('./paper.js').then(({ PAPER_HTML }) => {
-      paper.innerHTML = PAPER_HTML;
-      for (const h of paper.querySelectorAll('h2')) jump.append(el('option', { value: h.id, text: h.textContent }));
-    }).catch(() => {
-      paper.replaceChildren(el('p', { text: 'The paper did not load.' }), this.link(p.pdf, 'Open the PDF ↗', 'plain-link'));
     });
     this.window({
       title: 'WRITING — text logs', wide: true, tall: true, status: sec.meta, onClose, focus: paper,
