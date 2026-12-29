@@ -101,7 +101,7 @@ class Game {
       ? 'LEFT THUMB WALKS · RIGHT THUMB LOOKS\nTAP THE BLUE LINKS · SOUND ON'
       : 'W A S D + MOUSE · CLICK THE BLUE LINKS\nSOUND ON';
     btn.disabled = false;
-    btn.focus();
+    if (document.hasFocus()) btn.focus();     // an embedded frame may not take focus unasked
 
     const go = () => {
       if (doubleConfirm && step === 0) {

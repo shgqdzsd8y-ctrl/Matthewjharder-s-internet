@@ -3,7 +3,7 @@
 // link is a real <a href>, so it works with long-press, middle-click and screen readers.
 import { SECTIONS, FINALE, EXIT, SITE_TITLE } from './data.js';
 import { ESSAY_HTML } from './essay.js';
-import { IN_PREVIEW } from './net.js';
+import { IN_PREVIEW, net } from './net.js';
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -343,7 +343,10 @@ export class UI {
       title: 'About PORTFOLIO.EXE',
       body: [el('p', { text: SITE_TITLE }),
         el('p', { text: 'Eight sections behind eight doors. The wheel decides the order. Everything on the walls is real.' }),
-        el('p', { class: 'meta', text: 'Built with three.js (MIT). On-screen display set in VT323 (SIL OFL 1.1).' })],
+        el('p', { class: 'meta', text: 'Built with three.js (MIT). On-screen display set in VT323 (SIL OFL 1.1).' }),
+        // one line to read back if something sounds or looks wrong on a particular device
+        el('p', { class: 'meta', text: `Diagnostics: media ${net.readable ? 'readable, mixed through the audio bus' : 'not readable, plain playback'}; `
+          + `${this.game.sound.stings.size} stings loaded; input ${this.game.player.touchMode ? 'touch' : this.game.player.canLock ? 'mouse' : 'mouse (no capture)'}.` })],
       footer: [this.closeBtn('OK')],
     });
   }
