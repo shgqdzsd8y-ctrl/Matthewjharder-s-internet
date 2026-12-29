@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PORTFOLIO.EXE</title>
+  <meta name="claude:search" content="PORTFOLIO.EXE is a first-person PS1-style analog horror game that runs in the browser. You walk a dark building with a flashlight, spin a roulette wheel to open eight doors in order, and click blue hyperlinks, photographs, tape decks and televisions inside each room. It looks like a low-resolution VHS recording shown inside a Windows 98 window. Also called a walking simulator, haunted portfolio or found-footage game." />
+  <meta name="description" content="Matthew Harder — portfolio, as a first-person PS1-style horror game. Spin the wheel. Open the doors." />
+  <meta name="theme-color" content="#0c0c0c" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000080'/%3E%3Cpath d='M5 4l7 4-7 4z' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/game.css" />
+</head>
+<body>
+
+  <div id="app" class="window">
+
+    <div class="title-bar">
+      <span class="title-bar-text glitch-candidate" id="title-text">MATTHEW HARDER — PORTFOLIO.EXE</span>
+      <div class="title-bar-controls">
+        <button type="button" class="title-bar-btn" data-tb="min" aria-label="Minimize">−</button>
+        <button type="button" class="title-bar-btn" data-tb="max" aria-label="Maximize">□</button>
+        <button type="button" class="title-bar-btn" data-tb="close" aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <nav class="menu-bar" aria-label="Game menu">
+      <div class="menu">
+        <button type="button" class="menu-item" aria-haspopup="true" aria-expanded="false">File</button>
+        <div class="menu-list" hidden>
+          <button type="button" data-act="index">Index…</button>
+          <button type="button" data-act="exit">get me outta here <kbd>Q</kbd></button>
+          <hr />
+          <button type="button" data-act="rewind">Rewind tape…</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button type="button" class="menu-item" aria-haspopup="true" aria-expanded="false">View</button>
+        <div class="menu-list" hidden>
+          <button type="button" data-act="flashlight">Flashlight <kbd>F</kbd></button>
+          <button type="button" data-act="filter">Tape filter: full</button>
+          <button type="button" data-act="mute">Sound: on <kbd>M</kbd></button>
+          <button type="button" data-act="fullscreen">Full screen</button>
+        </div>
+      </div>
+      <div class="menu">
+        <button type="button" class="menu-item" aria-haspopup="true" aria-expanded="false">Help</button>
+        <div class="menu-list" hidden>
+          <button type="button" data-act="controls">Controls…</button>
+          <button type="button" data-act="about">About PORTFOLIO.EXE…</button>
+        </div>
+      </div>
+    </nav>
+
+    <main id="stage" class="stage">
+      <canvas id="view" aria-label="First-person view of a dark building. Use File, Index for a plain list of every link."></canvas>
+
+      <!-- tape on-screen display -->
+      <div id="osd" aria-hidden="true">
+        <div class="osd-tl">PLAY <span class="osd-tri">▶</span></div>
+        <div class="osd-tr" id="osd-ch">CH 00</div>
+        <div class="osd-bl">
+          <div id="osd-log"></div>
+          <div id="osd-date"></div>
+          <div id="osd-time"></div>
+        </div>
+        <div class="osd-card" id="osd-card"></div>
+        <div class="osd-run" id="run-hud" hidden>
+          <div id="run-time">00:00.00</div>
+          <div><span id="run-dist">0.00</span> <small>mi</small></div>
+          <div><span id="run-pace">--'--"</span> <small>/mi</small></div>
+        </div>
+      </div>
+
+      <div id="reticle" aria-hidden="true"></div>
+      <div id="prompt" role="status"></div>
+      <a id="exit-link" class="exit-link" href="#hub" hidden>get me outta here</a>
+      <div id="alerts" aria-live="polite"></div>
+      <div id="stick" hidden aria-hidden="true"><div id="stick-knob"></div></div>
+
+      <video id="exit-video" class="cut-video" playsinline preload="none" aria-hidden="true"></video>
+    </main>
+
+    <div class="status-bar">
+      <div class="status-segment status-segment--main"><span id="status-text">Ready.</span></div>
+      <div class="status-segment" id="status-progress">0/8 completed</div>
+      <div class="status-segment status-segment--right">WIN98.PORTFOLIO</div>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+
+  <!-- Enter gate — unlocks audio; same dialog as the original site -->
+  <div id="enter-overlay" role="dialog" aria-modal="true" aria-labelledby="enter-dialog-title">
+    <div class="enter-wrap">
+      <div class="dialog enter-dialog">
+        <div class="dialog-titlebar">
+          <span class="dialog-titlebar-icon" aria-hidden="true">⚠</span>
+          <span id="enter-dialog-title" class="dialog-titlebar-text">SYSTEM_ALERT.EXE</span>
+          <div class="title-bar-controls">
+            <button class="title-bar-btn" tabindex="-1" aria-hidden="true">✕</button>
+          </div>
+        </div>
+        <div class="enter-dialog-body">
+          <span class="enter-dialog-warn-icon" aria-hidden="true">⚠</span>
+          <div>
+            <p class="enter-dialog-msg" id="enter-msg">Loading…</p>
+            <p class="enter-progress" id="enter-progress" aria-live="polite"></p>
+          </div>
+        </div>
+        <div class="enter-dialog-footer">
+          <button class="win98-btn enter-confirm-btn" disabled>YES</button>
+        </div>
+      </div>
+      <p class="enter-hint" id="enter-hint"></p>
+    </div>
+  </div>
+
+  <!-- shown instead of the game when WebGL is unavailable -->
+  <section id="plain-index" class="plain-index" hidden></section>
+
+  <noscript>
+    <section class="plain-index">
+      <h1>MATTHEW HARDER — PORTFOLIO.EXE</h1>
+      <p>This portfolio is a game and needs JavaScript. The links, without the walk:</p>
+      <ul>
+        <li>Videography — <a href="https://matthewjharder.com/">matthewjharder.com</a></li>
+        <li>Apps — <a href="https://getfriction.app/">getfriction.app</a></li>
+        <li>Der Danische — <a href="https://www.youtube.com/watch?v=05p_Z1_ZIGM">watch on YouTube</a></li>
+        <li>AV — <a href="images/av/mixer-console.png">FOH</a>, <a href="images/av/live-production.png">floor camera</a></li>
+        <li>Photography — <a href="images/photography/photo-01.jpg">1</a>, <a href="images/photography/photo-02.jpg">2</a>, <a href="images/photography/photo-03.jpg">3</a>, <a href="images/photography/photo-04.nef" download>photo-04.nef</a></li>
+        <li>Music — <a href="media/music/frost.mp3">Frost</a>, <a href="media/music/transience.mp3">Transience</a>, <a href="media/music/wandering.mp3">Wandering</a>, <a href="media/music/white-noise.mp3">White Noise</a></li>
+        <li>Running — <a href="media/running/run-01.mp4">clip 1</a>, <a href="media/running/run-02.mp4">clip 2</a>, <a href="media/running/run-03.mp4">clip 3</a></li>
+      </ul>
+    </section>
+  </noscript>
+
+  <video id="final-video" class="offscreen-video" playsinline preload="none" aria-hidden="true"></video>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
