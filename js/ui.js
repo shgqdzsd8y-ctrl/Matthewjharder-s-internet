@@ -1,9 +1,9 @@
 // ui.js — everything that is HTML rather than world: the Win98 windows that open
 // when something is clicked, alerts, menus, and the status bar. Every outbound
 // link is a real <a href>, so it works with long-press, middle-click and screen readers.
-import { SECTIONS, FINALE, EXIT, SITE_TITLE } from './data.js';
+import { SECTIONS, FINALE, EXIT, SITE_TITLE, AUDIO } from './data.js';
 import { ESSAY_HTML } from './essay.js';
-import { IN_PREVIEW, net } from './net.js';
+import { IN_PREVIEW, net, readable } from './net.js';
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -118,7 +118,9 @@ export class UI {
     if (i < 0) return;
     this.stack.splice(i, 1);
     // stop anything still playing inside
-    win.box.querySelectorAll('video, audio').forEach((m) => { try { m.pause(); } catch (e) { /* ignore */ } });
+    win.box.querySelectorAll('video, audio').forEach((m) => {
+      try { m.pause(); m.removeAttribute('src'); m.load(); } catch (e) { /* ignore */ }
+    });
     win.box.querySelectorAll('iframe').forEach((f) => f.remove());
     win.backdrop.remove();
     if (!this.stack.length) this.game.setModal(false);
@@ -182,8 +184,9 @@ export class UI {
 
   openVideo(list, index) {
     let i = index;
-    const video = el('video', { controls: true, playsinline: true, preload: 'metadata' });
-    video.volume = 0.5;
+    const video = readable(el('video', { controls: true, playsinline: true, preload: 'metadata' }));
+    // the level the running page played its clips at, through the bus so phones obey it too
+    this.game.sound.route(video, AUDIO.clipGain);
     const cap = el('p', { class: 'kicker' });
     const show = (play) => {
       const c = list[i];
@@ -277,6 +280,43 @@ export class UI {
     });
   }
 
+  /** The long paper. It is fetched when first opened; its notes link both ways inside the window. */
+  openPaper(sec, { onClose } = {}) {
+    const p = sec.paper;
+    const paper = el('article', { class: 'paper paper--ms', tabindex: '0' }, el('p', { class: 'meta', text: 'Loading…' }));
+    const jump = el('select', { class: 'win98-select', 'aria-label': 'Jump to a section' }, el('option', { value: '', text: 'Jump to…' }));
+    const show = (id, where = 0) => {
+      const t = id && paper.querySelector(`[id="${id}"]`);
+      if (!t) return null;
+      const box = paper.getBoundingClientRect(), r = t.getBoundingClientRect();
+      paper.scrollTop += r.top - box.top - 12 - (box.height - r.height) * where;
+      return t;
+    };
+    jump.addEventListener('change', () => { show(jump.value); jump.value = ''; paper.focus({ preventScroll: true }); });
+    // a note and its way back move inside the window; they are not addresses of the page
+    paper.addEventListener('click', (e) => {
+      const a = e.target.closest('a[href^="#"]');
+      if (!a) return;
+      e.preventDefault();
+      const t = show(a.getAttribute('href').slice(1), 0.3);
+      if (!t) return;
+      const mark = t.closest('li') || t;
+      mark.classList.remove('is-target'); void mark.offsetWidth; mark.classList.add('is-target');
+    });
+    import('./paper.js').then(({ PAPER_HTML }) => {
+      paper.innerHTML = PAPER_HTML;
+      for (const h of paper.querySelectorAll('h2')) jump.append(el('option', { value: h.id, text: h.textContent }));
+    }).catch(() => {
+      paper.replaceChildren(el('p', { text: 'The paper did not load.' }), this.link(p.pdf, 'Open the PDF ↗', 'plain-link'));
+    });
+    this.window({
+      title: 'WRITING — text logs', wide: true, tall: true, status: sec.meta, onClose, focus: paper,
+      body: [el('p', { class: 'kicker', text: sec.lines[0] }), paper],
+      // the preview cannot open a file of its own in a new tab; a normal host can
+      footer: [jump, IN_PREVIEW ? null : this.link(p.pdf, 'PDF ↗', 'win98-btn'), this.closeBtn()],
+    });
+  }
+
   /** The ending's way out. */
   openFinaleLink() {
     this.window({
@@ -311,6 +351,11 @@ export class UI {
       if (sec.essay) {
         L.push(el('a', { class: 'plain-link', href: '#writing', text: `${sec.essay.title}: ${sec.essay.subtitle}`,
           onclick: (e) => { e.preventDefault(); this.openEssay(sec); } }));
+      }
+      if (sec.paper) {
+        L.push(el('a', { class: 'plain-link', href: '#writing', text: `${sec.paper.title}, ${sec.paper.subtitle}`,
+          onclick: (e) => { e.preventDefault(); this.openPaper(sec); } }));
+        if (!IN_PREVIEW) L.push(this.link(sec.paper.pdf, `${sec.paper.title} (pdf)`, 'plain-link'));
       }
       return item(sec, L);
     }));

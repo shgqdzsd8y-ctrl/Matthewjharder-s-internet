@@ -293,6 +293,28 @@ button { font: inherit; color: inherit; }
 .paper .writing-quote footer { font-style: normal; font-size: 13px; margin-top: 6px; color: #555; }
 .paper .writing-quote--forum { font-family: var(--font-mono); font-style: normal; font-size: 13px; }
 
+/* the long paper: a typescript, reflowed */
+.paper--ms { scroll-behavior: auto; }
+.paper--ms .paper-title { font-size: 20px; line-height: 1.3; text-align: center; margin: 10px 0 6px; }
+.paper--ms .paper-byline { text-align: center; margin: 0 0 22px; }
+.paper--ms h2 { font-family: var(--font-mono); font-size: 16px; line-height: 1.3; margin: 26px 0 12px; }
+.paper--ms p { margin: 0 0 1em; }
+.paper--ms blockquote { margin: 0 0 1em; padding: 2px 0 2px clamp(14px, 5vw, 34px); border-left: 2px solid #c9c9c9; }
+.paper--ms blockquote p { margin: 0; }
+.paper--ms blockquote.verse p { padding-left: 1.2em; text-indent: -1.2em; }
+.paper--ms sup.fn { font-size: 0.72em; line-height: 0; margin-left: 1px; }
+.paper--ms sup.fn a { color: var(--link); text-decoration: none; padding: 6px 3px; margin: -6px -1px; }
+.paper--ms a { color: var(--link); overflow-wrap: anywhere; }
+.paper--ms .paper-notes { margin: 0; padding-left: 2.2em; font-size: 13.5px; line-height: 1.5; }
+.paper--ms .paper-notes li { margin-bottom: 0.6em; }
+.paper--ms .paper-notes .back { text-decoration: none; padding: 4px 6px; }
+.paper--ms .paper-bib { list-style: none; margin: 0; padding: 0; font-size: 13.5px; line-height: 1.5; }
+.paper--ms .paper-bib li { margin-bottom: 0.6em; padding-left: 2em; text-indent: -2em; }
+.paper--ms .is-target { animation: paper-mark 1.8s ease-out; }
+@keyframes paper-mark { from { background: #fff3a0; } to { background: transparent; } }
+.win98-select { font: inherit; font-size: 12px; margin-right: auto; max-width: 46%; background: #fff; color: #000;
+  border: 2px solid; border-color: var(--w-gray-dark) var(--w-white) var(--w-white) var(--w-gray-dark); padding: 2px 4px; }
+
 /* ── enter gate ───────────────────────────────────────────── */
 #enter-overlay {
   position: fixed; inset: 0; z-index: 500;

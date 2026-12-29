@@ -141,6 +141,13 @@ const GEN = {
     g.fillStyle = 'rgba(110,60,20,0.3)';
     for (let i = 0; i < 5; i++) g.fillRect(r() * w, r() * h, 3 + r() * 6, 2 + r() * 8);
   }),
+  rust: () => make(32, 32, 99, (g, r, w, h) => {
+    noise(g, w, h, r, [96, 66, 42], 20, 12);
+    g.fillStyle = 'rgba(30,16,8,0.45)';
+    for (let i = 0; i < 14; i++) g.fillRect(r() * w, r() * h, 1 + r() * 2, 2 + r() * 7);
+    g.fillStyle = 'rgba(190,150,105,0.35)';
+    for (let i = 0; i < 6; i++) g.fillRect(r() * w, r() * h, 1, 2 + r() * 5);
+  }),
   dark: () => make(32, 32, 101, (g, r, w, h) => { noise(g, w, h, r, [26, 26, 28], 6); }),
   black: () => make(8, 8, 103, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 8, 8); }),
   white: () => make(8, 8, 107, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8); }),

@@ -7,8 +7,9 @@ import {
   tex, textTex, wheelTex, staticTex, imageTex, toTexture, canvas,
   LINK_BLUE, LINK_VISITED, UI_FONT, MONO_FONT,
 } from './textures.js';
-import { SECTIONS, FINALE, EXIT } from './data.js';
+import { SECTIONS, EXIT } from './data.js';
 import { ROOMS } from './rooms.js';
+import { Jail } from './jail.js';
 
 export const HUB_A = 7.5;      // hub apothem (centre to wall)
 export const HUB_H = 4.4;
@@ -35,9 +36,24 @@ export class World {
     this.buildWheel();
     for (let k = 0; k < 8; k++) this.buildSpoke(k);
     this.buildFigures();
+    this.jail = new Jail(this, game);
 
     scene.add(this.hub.finish());
     for (const z of this.zones) { scene.add(z.finish()); z.group.visible = false; }
+    scene.add(this.jail.zone.finish());
+    this.jail.zone.group.visible = false;
+  }
+
+  /** The lit area with this id: 'hub', 'jail', or a section number. */
+  zoneOf(id) { return id === 'hub' ? this.hub : id === 'jail' ? this.jail.zone : this.zones[id]; }
+
+  /** The rest of the building is gone: only the cell block is drawn from here on. */
+  enterJail() {
+    this.hub.group.visible = false;
+    for (const z of this.zones) z.group.visible = false;
+    this.jail.zone.group.visible = true;
+    this.watcher.visible = false;
+    this.feedFigure.visible = false;
   }
 
   // ── hub ────────────────────────────────────────────────────
@@ -103,9 +119,6 @@ export class World {
     HF.box(tex('metal'), 0, 1.25, 0, 0.16, WHEEL_Y - 1.25, 0.16);
 
     this.wheelPivots = [];
-    this.wheelParts = [];
-    this.spinPanels = [];
-    this.finalePanels = [];
     this.readout = textTex('▶ AWAITING INPUT', {
       w: 320, h: 44, size: 22, font: MONO_FONT, color: '#9a9a9a', bg: '#070707', border: '#2a2a2a',
     });
@@ -113,7 +126,6 @@ export class World {
     const hint = textTex('Each spin opens the next section in order.', {
       w: 384, h: 28, size: 15, font: MONO_FONT, weight: 'normal', color: '#777', bg: '#070707',
     });
-    this.finaleTex = textTex('Play', { w: 320, h: 240, size: 30, color: '#000', bg: '#000' });
 
     for (const s of [1, -1]) {
       const facing = s > 0 ? '-d' : '+d';       // hub frame: d points north, so '-d' faces south
@@ -126,16 +138,10 @@ export class World {
       pivot.add(disc);
       this.hub.group.add(pivot);
       this.wheelPivots.push(disc);
-      const pointer = HF.dynPanel(tex('pointer'), 0, WHEEL_Y + WR + 0.1, -s * 0.12, facing, 0.36, 0.36);
-      this.wheelParts.push(pivot, pointer.group);
-
-      this.spinPanels.push(HF.dynPanel(spin.texture, 0, 0.98, -s * 0.26, facing, 0.7, 0.26));
+      HF.panel(tex('pointer'), 0, WHEEL_Y + WR + 0.1, -s * 0.12, facing, 0.36, 0.36, SIGN);
+      HF.panel(spin.texture, 0, 0.98, -s * 0.26, facing, 0.7, 0.26, SIGN);
       HF.panel(this.readout.texture, 0, 0.62, -s * 0.26, facing, 1.5, 0.21, SIGN);
       HF.panel(hint.texture, 0, 0.36, -s * 0.26, facing, 1.56, 0.115, SIGN);
-
-      const fin = HF.dynPanel(this.finaleTex.texture, 0, WHEEL_Y + 0.32, -s * 0.2, facing, 3.4, 2.55);
-      fin.visible = false;
-      this.finalePanels.push(fin);
     }
     this.wheelAngle = 0;
     this.wheelHit = HF.hit(0, 1.7, 0, 3.2, 3.4, 1.0, {
@@ -150,38 +156,6 @@ export class World {
   }
 
   setReadout(text) { this.readout.redraw({ lines: text }); }
-
-  /** Swap the wheel for the finale screen. mode: 'play' | 'video' | 'forever' */
-  setFinale(mode, videoTexture) {
-    for (const p of this.wheelParts) p.visible = false;
-    for (const p of this.spinPanels) p.visible = false;
-    for (const p of this.finalePanels) p.visible = true;
-    this.wheelHit.enabled = mode !== 'video';      // nothing to click while the tape plays
-    if (mode === 'video' && videoTexture) {
-      for (const p of this.finalePanels) p.setMap(videoTexture);
-      return;
-    }
-    for (const p of this.finalePanels) p.setMap(this.finaleTex.texture);
-    const c = this.finaleTex.canvas, g = c.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (mode === 'play') {
-      // the Win98 "Play" button from the original finale gate
-      g.fillStyle = '#c0c0c0'; g.fillRect(100, 92, 120, 56);
-      g.fillStyle = '#fff'; g.fillRect(100, 92, 120, 3); g.fillRect(100, 92, 3, 56);
-      g.fillStyle = '#404040'; g.fillRect(100, 145, 120, 3); g.fillRect(217, 92, 3, 56);
-      g.fillStyle = '#000'; g.font = `26px ${UI_FONT}`; g.fillText('Play', 160, 121);
-    } else {
-      g.fillStyle = '#d0d0d0'; g.font = `22px ${MONO_FONT}`; g.fillText(FINALE.text, 160, 100, 300);
-      g.fillStyle = this.game.state.isLinkVisited(FINALE.url) ? LINK_VISITED : LINK_BLUE;
-      g.font = `bold 26px ${UI_FONT}`; g.fillText(FINALE.linkText, 160, 150);
-      const m = g.measureText(FINALE.linkText).width;
-      g.fillRect(160 - m / 2, 164, m, 2);
-    }
-    this.finaleTex.texture.needsUpdate = true;
-    this.wheelHit.label = mode === 'play' ? 'Play' : FINALE.linkText;
-    this.wheelHit.url = mode === 'play' ? null : FINALE.url;
-  }
 
   // ── one spoke: door, corridor, room ────────────────────────
   buildSpoke(k) {
@@ -210,13 +184,7 @@ export class World {
     this.hub.group.add(pivot);
     const seg = hf.seg(-DOOR_W / 2, 0.03, DOOR_W / 2, 0.03, 'door');
 
-    // bars for the ending
-    const bars = hf.dynPanel(tex('bars'), 0, DOOR_H / 2, -0.06, '-d', DOOR_W, DOOR_H, {
-      emit: 0.25, uv: [0, 0, 4, 1], mat: { affine: 0, doubleSide: true },
-    });
-    bars.visible = false;
-
-    this.doors.push({ k, pivot, seg, sign, bars, baseYaw: -hf.phi, open: false, swing: 0, target: 0 });
+    this.doors.push({ k, pivot, seg, sign, baseYaw: -hf.phi, open: false, swing: 0, target: 0 });
 
     // corridor
     const R = ROOMS[k];
@@ -311,20 +279,9 @@ export class World {
   refreshSign(k) {
     const d = this.doors[k];
     const st = this.game.state;
-    if (st.finale) d.sign.redraw({ color: '#333', underline: false });
-    else if (st.visited.has(SECTIONS[k].slug)) d.sign.redraw({ color: LINK_VISITED, underline: true });
+    if (st.visited.has(SECTIONS[k].slug)) d.sign.redraw({ color: LINK_VISITED, underline: true });
     else if (d.open) d.sign.redraw({ color: LINK_BLUE, underline: true });
     else d.sign.redraw({ color: '#333', underline: false });
-  }
-
-  /** The ending: every doorway barred. */
-  barDoors() {
-    for (const d of this.doors) {
-      d.bars.visible = true; d.seg.on = true; d.target = 0; d.swing = 0;
-      d.pivot.visible = false;
-      this.zones[d.k].group.visible = false;
-      this.refreshSign(d.k);
-    }
   }
 
   tick(dt, t) {

@@ -5,10 +5,11 @@ import { Gfx, G, REDUCED_MOTION } from './gfx.js';
 import { World, COR_L } from './world.js';
 import { Player, Picker } from './player.js';
 import { Sound, Music } from './audio.js';
+import { Mixer } from './mixer.js';
 import { State } from './state.js';
 import { UI } from './ui.js';
 import { SECTIONS, MESSAGES, FINALE, EXIT, AUDIO } from './data.js';
-import { net, probe, readable } from './net.js';
+import { probe, readable } from './net.js';
 
 const $ = (id) => document.getElementById(id);
 const TAU = Math.PI * 2;
@@ -50,9 +51,13 @@ class Game {
     this.music = new Music(this.sound, SECTIONS[5].tracks, (i) => {
       this.ui.setStatus(i >= 0 ? `Now playing: ${SECTIONS[5].tracks[i].title}` : SECTIONS[5].meta);
     });
+    this.mixer = new Mixer(this.sound);
     this.world = new World(this.scene, this);
     this.player = new Player(this.camera, this.world, this.stage, {
       onClick: (x, y, locked) => this.click(x, y, locked),
+      onGrab: (x, y, locked) => this.grabAt(x, y, locked),
+      onGrabMove: (x, y) => { if (this.grab) { this.grab.x = x; this.grab.y = y; } },
+      onGrabEnd: () => { this.grab = null; },
       onStep: (run) => this.sound.step(run ? 1.1 : 0.8, 0.9 + Math.random() * 0.2),
       onKey: (code) => this.key(code),
       onLock: (locked) => this.stage.classList.toggle('is-locked', locked),
@@ -61,8 +66,6 @@ class Game {
     this.player.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw);
 
     this.restore();
-    // the last link turns purple on the screen once it has been followed
-    this.state.watchLink(FINALE.url, () => { if (this.state.finale) this.world.setFinale('forever'); });
     this.bindExitLink();
     this.enterGate();
     this.frame = this.frame.bind(this);
@@ -80,9 +83,9 @@ class Game {
       w.wheelFace.draw(last);
       w.setReadout('▶ ' + SECTIONS[last].label.toUpperCase());
     }
-    if (s.finale) { w.setFinale('forever'); w.barDoors(); }
-    else if (s.complete) { w.setFinale('play'); this.finaleReady = true; }
     this.ui.setProgress(s.count);
+    // everything seen: there is no hub to come back to any more
+    if (s.complete || s.finale) this.goJail(true);
   }
 
   /** The SYSTEM_ALERT.EXE gate from the original site: it also unlocks audio. */
@@ -125,15 +128,32 @@ class Game {
     else this.player.lock();
     if (!this.state.complete || this.state.finale) this.sound.setBed('hub', 2.5, 2.6);
     this.fxs.static = 1; this.fxs.staticRate = 0.9;
-    this.ui.setStatus(this.state.finale ? FINALE.text : 'Ready.');
+    this.ui.setStatus(this.state.finale ? FINALE.text : this.jailed ? '…' : 'Ready.');
+    this.unlockTape();
+  }
+
+  /** The ending's tape starts on its own, which phones only allow once a tap has started it. */
+  unlockTape() {
+    if (this.state.opened >= SECTIONS.length - 1 && this.sound.ctx) this.world.jail.unlock();
   }
 
   // ── input ───────────────────────────────────────────────────
   click(x, y, locked) {
     if (this.ui.open || this.exiting) return;
+    this.unlockTape();
     const hit = this.picker.pick(locked ? 0 : x, locked ? 0 : y, this.zone);
-    if (hit) { hit.onUse(); return; }
+    if (hit) { hit.onUse(this.picker.ray.ray); return; }
     if (!locked && !this.player.touchMode) this.player.lock();
+  }
+
+  /** The pointer went down. If it is on something that drags (a fader), hold on to it. */
+  grabAt(x, y, locked) {
+    if (this.ui.open || this.exiting || !this.started) return false;
+    const hit = this.picker.pick(locked ? 0 : x, locked ? 0 : y, this.zone);
+    if (!hit || !hit.onDrag || (hit.canGrab && !hit.canGrab(this.picker.ray.ray))) return false;
+    this.grab = { hit, x, y, locked };
+    hit.onDrag(this.picker.ray.ray);
+    return true;
   }
 
   key(code) {
@@ -186,6 +206,7 @@ class Game {
       this.player.enabled = false;
       this.player.keys.clear();
       this.player.unlock();
+      this.grab = null;
       this.stage.classList.remove('is-link');
       this.ui.setPrompt(null);
       this.ui.setHoverStatus(null);
@@ -237,8 +258,6 @@ class Game {
   // ── the wheel ───────────────────────────────────────────────
   useWheel() {
     const s = this.state;
-    if (s.finale) { this.ui.openFinaleLink(); return; }
-    if (this.finaleReady) { this.startFinale(); return; }
     if (this.spin) return;
     if (s.opened > 0 && !s.visited.has(SECTIONS[s.opened - 1].slug)) {
       this.fx.glitch(0.3, 0.2);
@@ -276,59 +295,18 @@ class Game {
     this.later(REDUCED_MOTION ? 0.08 : 0.65, () => { this.world.openDoor(sp.target); this.sound.door(); });
   }
 
-  // ── the ending ──────────────────────────────────────────────
-  startFinale() {
-    if (this.finalePlaying) return;
-    // a video the page cannot read cannot be drawn into the world: skip to the end card
-    if (REDUCED_MOTION || !net.readable) { this.finishFinale(); return; }
-    const v = readable($('final-video'));
-    if (!this.finalRouted) {
-      v.src = FINALE.video;
-      this.sound.route(v, AUDIO.finalVideoVolume);     // through the bus: iOS ignores video.volume
-      this.finalRouted = true;
-    }
-    v.muted = false;
-    const tex = new THREE.VideoTexture(v);
-    tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false;
-    this.world.setFinale('video', tex);
-    this.finalePlaying = true;
-    this.sound.setBed(null, 0.6);
-    this.music.stop();
-    this.hubLight = 0.25;
-    this.ui.setStatus('…');
-    const done = () => {
-      if (!this.finalePlaying) return;
-      this.finalePlaying = false;
-      this.finishFinale();
-      tex.dispose();
-    };
-    v.addEventListener('ended', done, { once: true });
-    v.addEventListener('error', done, { once: true });
-    const p = v.play();
-    if (p && p.catch) p.catch(done);
-  }
-
-  finishFinale() {
-    this.finaleReady = false;
-    this.state.finale = true;
-    this.state.save();
-    this.world.setFinale('forever');
-    this.world.barDoors();
-    this.world.watcher.visible = false;
-    this.hubLight = 1;
-    this.sound.slam();
-    this.fx.glitch(1, 0.7);
-    this.sound.setBed('hub', 3, 1.2);
-    this.ui.setStatus(FINALE.text);
-    this.later(1.4, () => this.ui.alert(FINALE.text, { hold: 9000 }));
-  }
-
   // ── leaving a room the quick way ────────────────────────────
   exitToHub() {
     if (this.zone === 'hub' || this.exiting || !this.started) return;
+    if (this.jailed) {                    // not from here
+      this.fx.glitch(0.5, 0.3); this.sound.buzz(); this.alert(FINALE.text);
+      return;
+    }
     this.exiting = true;
     this.player.enabled = false;
     this.music.tapeStop();
+    this.mixer.leave();
+    this.sound.stopSting(0.3);
     const v = $('exit-video');
     const finish = () => {
       if (!this.exiting) return;
@@ -354,9 +332,35 @@ class Game {
   }
 
   goHub() {
+    if (this.state.complete) { this.goJail(); return; }
     this.fx.static(0.5);
     this.sound.static(0.4, 0.18);
     this.player.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw);
+  }
+
+  /**
+   * Every section has been seen, so the way back does not lead to the wheel.
+   * `quiet`: restoring a saved session, before the game has started.
+   */
+  goJail(quiet = false) {
+    if (this.jailed) return;
+    this.jailed = true;
+    const jail = this.world.jail, at = jail.spawn;
+    this.world.enterJail();
+    this.watch = null;
+    this.player.teleport(at.x, at.z, 0);
+    jail.arrive(this.state.finale);
+    if (quiet) return;
+    this.fx.static(1.1);
+    this.sound.static(0.8, 0.22);
+    this.sound.thunk();
+    this.sound.stopSting(0.2);
+    this.music.stop();
+    this.mixer.leave();
+    this.sound.setBed(null, 0.8);
+    this.pendingReturn = false;
+    this.ui.setStatus('…');
+    this.later(1.3, () => this.alert(MESSAGES[15], { progress: true, hold: 2400 }));
   }
 
   /** The thing in the long corridor reached you. */
@@ -371,13 +375,16 @@ class Game {
   updateZone() {
     const p = this.player.pos;
     let z = 'hub', loc = null;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; !this.jailed && k < 8; k++) {
       const l = this.world.frames[k].toLocal(p);
       if (l.d > 0.05 && Math.abs(l.x) < 5.6) { z = k; loc = l; break; }
     }
+    // the last door has been walked back out of: what is on the other side is not the hub
+    if (z === 'hub' && !this.jailed && this.state.complete) this.goJail();
+    if (this.jailed) { z = 'jail'; loc = this.world.jail.frame.toLocal(this.player.pos); }
     this.loc = loc;
     if (z !== this.zone) this.changeZone(z);
-    if (z !== 'hub') {
+    if (typeof z === 'number') {
       if (!this.inRoom && loc.d > COR_L + 0.4) this.enterRoom(z);
       else if (this.inRoom && loc.d < COR_L - 0.3) this.inRoom = false;
     }
@@ -386,13 +393,17 @@ class Game {
   changeZone(z) {
     const prev = this.zone;
     this.zone = z;
-    if (prev !== 'hub') { this.world.rooms[prev].onLeave?.(); this.inRoom = false; }
-    const inHub = z === 'hub';
-    $('exit-link').hidden = inHub;
-    this.stage.classList.toggle('has-exit', !inHub);
-    $('osd-ch').textContent = inHub ? 'CH 00' : `CH 0${z + 1}`;
-    if (inHub) this.enterHub(prev);
-    else this.ui.setStatus(SECTIONS[z].label);
+    if (typeof prev === 'number') {
+      this.world.rooms[prev].onLeave?.();
+      this.inRoom = false;
+      this.sound.stopSting(0.5);            // a page's sound does not follow you out of it
+    }
+    const inRoom = typeof z === 'number';
+    $('exit-link').hidden = !inRoom;
+    this.stage.classList.toggle('has-exit', inRoom);
+    $('osd-ch').textContent = inRoom ? `CH 0${z + 1}` : z === 'jail' ? 'CH 09' : 'CH 00';
+    if (z === 'hub') this.enterHub(prev);
+    else if (inRoom) this.ui.setStatus(SECTIONS[z].label);
   }
 
   enterRoom(k) {
@@ -402,22 +413,15 @@ class Game {
     if (first) { this.pendingReturn = true; this.world.refreshSign(k); this.ui.setProgress(this.state.count); }
     this.ui.card(sec);
     this.ui.setStatus(sec.meta);
-    // the page's intro sting first, then the bed — the order the pages used
-    const dur = this.sound.sting(sec.slug);
-    this.sound.setBed('room', 1.6, Math.min(dur, 2.8));
+    // the page's intro sting first, then the bed once it has finished — the order the pages used
+    this.sound.setBed('room', 1.6, this.sound.sting(sec.slug));
     this.world.rooms[k].onEnter?.();
   }
 
   enterHub(prev) {
     const s = this.state;
-    this.ui.setStatus(s.finale ? FINALE.text : 'Ready.');
-    // once every section is seen, the hub goes quiet until the tape ends
-    this.sound.setBed(s.complete && !s.finale ? null : 'hub', 2);
-    if (s.complete && !s.finale && !this.finaleReady) {
-      this.finaleReady = true;
-      this.world.setFinale('play');
-      this.sound.thunk();
-    }
+    this.ui.setStatus('Ready.');
+    this.sound.setBed('hub', 2);
     if (!this.pendingReturn) return;
     this.pendingReturn = false;
     const n = s.count;
@@ -426,7 +430,7 @@ class Game {
       this.later(1.0, () => { this.alert(MESSAGES[14], { progress: true }); this.player.yawKick = REDUCED_MOTION ? 0 : 1.4; });
     } else {
       const pool = MESSAGES.filter((m, i) => i !== 0 && i !== 10 && i !== 14);
-      this.later(0.9, () => this.alert(n === 8 ? MESSAGES[15] : pool[Math.floor(Math.random() * pool.length)], { progress: true }));
+      this.later(0.9, () => this.alert(pool[Math.floor(Math.random() * pool.length)], { progress: true }));
     }
     if ((n === 2 || n === 5 || n === 7) && typeof prev === 'number') this.glimpse(prev);
     if (n === 6) this.blackout();
@@ -458,7 +462,7 @@ class Game {
   /** The hub lights fail for a few seconds. */
   blackout() {
     this.later(2.5, () => {
-      if (this.zone !== 'hub' || this.state.finale) return;
+      if (this.zone !== 'hub') return;
       this.hubLight = 0.06; this.sound.thunk(); this.flicker = 3.2;
       this.later(3.4, () => { this.hubLight = 1; this.sound.click(); });
     });
@@ -492,11 +496,19 @@ class Game {
     if (live) {
       this.player.update(dt);
       this.updateZone();
-      if (this.zone !== 'hub') w.rooms[this.zone].tick?.(dt, t, this.loc);
+      if (typeof this.zone === 'number') w.rooms[this.zone].tick?.(dt, t, this.loc);
+      if (this.grab) {
+        // a held fader follows the pointer (or, with the mouse captured, the centre dot)
+        const gr = this.grab;
+        this.picker.aim(gr.locked ? 0 : gr.x, gr.locked ? 0 : gr.y);
+        gr.hit.onDrag(this.picker.ray.ray);
+      }
       if (this.watch) this.updateWatch(dt);
       this.hover();
       this.ambient(dt);
     }
+    // the tape keeps its own time, whether or not a window is open over it
+    if (this.jailed) w.jail.tick(dt, t, live);
     for (let i = this.timers.length - 1; i >= 0; i--) {
       if (this.timers[i].at <= t) { const [tm] = this.timers.splice(i, 1); tm.fn(); }
     }
@@ -506,7 +518,7 @@ class Game {
     // light, fog and the flashlight ease toward whatever this place wants
     const hubL = w.hub.light;
     hubL.value += (this.hubLight - hubL.value) * Math.min(1, dt * 6);
-    const fog = (this.zone === 'hub' ? w.hub : w.zones[this.zone]).fog;
+    const fog = w.zoneOf(this.zone).fog;
     const k = Math.min(1, dt * 2.5);
     const fc = G.uFogColor.value;
     fc.r += (fog.color[0] - fc.r) * k; fc.g += (fog.color[1] - fc.g) * k; fc.b += (fog.color[2] - fc.b) * k;

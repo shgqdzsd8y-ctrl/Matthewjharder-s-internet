@@ -17,6 +17,7 @@ export class Sound {
     this.bed = null;
     this.stings = new Map();
     this.tickTimers = [];
+    this.roomScale = 1;         // the mixing desk's ROOM fader
   }
 
   /** Call from the first click. Builds the graph and unlocks the long streams. */
@@ -95,26 +96,60 @@ export class Sound {
       const b = this.beds[name];
       const p = b.el.play();
       if (p && p.catch) p.catch(() => {});
-      this.ramp(b.gain, b.level * (this.duck ? 0.25 : 1), secs);
+      this.ramp(b.gain, this.bedLevel(name), secs);
     }, delay * 1000);
+  }
+
+  bedLevel(name) {
+    return this.beds[name].level * (this.duck ? 0.25 : 1) * (name === 'room' ? this.roomScale : 1);
+  }
+
+  /** The desk in the AV room rides the room bed's level while you stand at it. */
+  setRoomScale(v) {
+    if (v === this.roomScale) return;
+    this.roomScale = v;
+    const b = this.beds.room;
+    if (b && this.bed === 'room' && !b.el.paused) this.ramp(b.gain, this.bedLevel('room'), 0.12);
   }
 
   /** Pull the bed down while a recording plays. */
   setDuck(on) {
     this.duck = on;
     const b = this.beds[this.bed];
-    if (b) this.ramp(b.gain, b.level * (on ? 0.25 : 1), 0.8);
+    if (b) this.ramp(b.gain, this.bedLevel(this.bed), 0.8);
   }
 
+  /**
+   * A page's intro sting. Returns the seconds it still has to run. Only one plays at
+   * a time, and walking back in while it is still going does not start a second copy
+   * (the running page's is forty seconds long).
+   */
   sting(slug) {
     const buf = this.stings.get(slug);
     if (!buf || !this.ctx) return 0;
+    const now = this.ctx.currentTime;
+    if (this.live && this.live.slug === slug && this.live.end > now) return this.live.end - now;
+    this.stopSting(0.05);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     const g = this.ctx.createGain(); g.gain.value = AUDIO.stingGain;
     src.connect(g); g.connect(this.mix);
     src.start();
+    const live = (this.live = { slug, src, g, end: now + buf.duration });
+    src.onended = () => { if (this.live === live) this.live = null; };
     return buf.duration;
+  }
+
+  /** Leaving a page cuts its sting off, as navigating away did on the original site. */
+  stopSting(secs = 0.4) {
+    const l = this.live;
+    if (!l || !this.ctx) return;
+    this.live = null;
+    const t = this.ctx.currentTime;
+    l.g.gain.cancelScheduledValues(t);
+    l.g.gain.setValueAtTime(l.g.gain.value, t);
+    l.g.gain.linearRampToValueAtTime(0, t + secs);
+    try { l.src.stop(t + secs + 0.05); } catch (e) { /* already ended */ }
   }
 
   toggleMute() {

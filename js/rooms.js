@@ -4,6 +4,7 @@
 import { dynamicMesh, V, UP } from './build.js';
 import { tex, textTex, windowTex, imageTex, LINK_BLUE, LINK_VISITED, VHS_FONT, MONO_FONT } from './textures.js';
 import { MESSAGES } from './data.js';
+import { buildDesk } from './desk.js';
 
 const DOOR_H = 2.6;
 const D0 = 5;
@@ -80,11 +81,9 @@ function av(f, sec, world, game) {
     f.block(0, d - 0.05, 5.6, 0.6);
   }
 
-  // front-of-house desk
-  f.box(tex('dark'), -2.9, 0, 6.6, 2.4, 0.9, 1.0, {
-    solid: true, tint: [1.6, 1.6, 1.6], faces: { '+y': { map: tex('mixer'), tile: 0, emit: 0.2 } },
-  });
-  f.light(-2.9, 1.6, 6.6, [0.6, 0.8, 1], 0.5, 2.6);
+  // front-of-house desk: it works (see desk.js and mixer.js)
+  const desk = buildDesk(f, game, -2.9, 6.1);
+  f.light(-2.9, 1.9, 6.2, [0.6, 0.8, 1], 0.6, 3);
 
   // the two photographs
   const sizes = [[1.2, 1.6], [1.9, 1.425]];
@@ -111,7 +110,7 @@ function av(f, sec, world, game) {
   z.group.add(head);
   const tally = head.children.find((m) => m.material.uniforms.map.value === tex('red'));
 
-  const st = { live: false };
+  const st = { live: false, heard: false, dim: 0 };
   const feed = world.addFeed({
     w: 144, h: 64, fov: 46, fps: 8,
     update: (cam) => {
@@ -137,13 +136,27 @@ function av(f, sec, world, game) {
   }
 
   return {
+    desk,
     tick(dt, t, loc) {
       const p = game.player.pos, hp = head.position;
       head.rotation.y = turnToward(head.rotation.y, Math.atan2(-(p.x - hp.x), -(p.z - hp.z)), dt * 1.5);
       tally.visible = t % 1.2 < 0.6;
       if (!st.live && loc.d > 11.6) goLive();
+
+      const mixer = game.mixer;
+      mixer.update(dt, desk.pos.distanceTo(game.player.eye));
+      desk.tick(dt);
+      // the channel with no label: leave it up for a few seconds and it answers
+      if (!st.heard && mixer.unknownTime > 4) {
+        st.heard = true; st.dim = 2.6;
+        mixer.pin = 1.3;
+        game.fx.glitch(0.8, 0.5); game.sfx.drone(2.4);
+        say(game, z, 0.7, MESSAGES[12]);
+        goLive();
+      }
+      if (st.dim > 0) { st.dim -= dt; z.light.value = st.dim > 0 ? 0.22 : 1; }
     },
-    onLeave() { world.feedFigure.visible = false; },
+    onLeave() { world.feedFigure.visible = false; game.mixer.leave(); z.light.value = 1; st.dim = 0; },
   };
 }
 
@@ -542,6 +555,20 @@ function writing(f, sec, world, game) {
   linkSign(f, game, null, ['The Black Mirror in Your Home:', 'Scrying in the Modern World'], -1.6, 1.75, 9.98, '-d', 1.5, 0.4,
     { w: 384, h: 102, size: 24 });
   f.hit(-1.7, 1.3, 9.2, 1.6, 1.6, 1.4, { label: sec.essay.title, verb: 'READ', range: 3.4, onUse: open });
+
+  // the long paper: a thick typescript on a second lectern, right of the mirror
+  const openPaper = () => game.ui.openPaper(sec, {
+    onClose: () => say(game, z, 1.2, MESSAGES[8]),
+  });
+  f.box(tex('wood'), 1.75, 0, 8.9, 0.6, 1.0, 0.5, { solid: true });
+  f.box(tex('white'), 1.75, 1.0, 8.9, 0.36, 0.05, 0.45, { cell: 99, tint: [0.7, 0.68, 0.6], skip: '-y+y' });   // thirty-five pages
+  const cover = textTex(['El Elyon /', 'Yahweh /', 'Logos', '', 'Matthew Harder'], {
+    w: 128, h: 160, size: 15, font: MONO_FONT, weight: 'normal', color: '#222', bg: '#d8d2bc',
+  });
+  f.panel(cover.texture, 1.75, 1.055, 8.9, '+y', 0.36, 0.45, { emit: 0.25, up: '+d', ...FLAT });
+  linkSign(f, game, null, ['El Elyon / Yahweh / Logos,', 'the Development of the Concept of God', 'Throughout the Christian Bible...'],
+    1.6, 1.75, 9.98, '-d', 1.5, 0.5, { w: 384, h: 128, size: 21 });
+  f.hit(1.7, 1.3, 9.2, 1.6, 1.6, 1.4, { label: sec.paper.title, verb: 'READ', range: 3.4, onUse: openPaper });
 
   return {
     tick(dt, t) {

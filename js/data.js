@@ -72,6 +72,11 @@ export const SECTIONS = [
     lines: ['[ text logs ]', 'The Black Mirror in Your Home'],
     meta: 'CATEGORY :: TEXT — INDEX_07',
     essay: { title: 'The Black Mirror in Your Home', subtitle: 'Scrying in the Modern World' },
+    paper: {
+      title: 'El Elyon / Yahweh / Logos',
+      subtitle: 'the Development of the Concept of God Throughout the Christian Bible...',
+      pdf: 'media/writing/el-elyon-yahweh-logos.pdf',
+    },
   },
   {
     index: 7, slug: 'running', label: 'Running', wheelLabel: 'Running',
@@ -126,6 +131,7 @@ export const AUDIO = {
   stingGain: 0.234,
   musicGain: 0.3,
   finalVideoVolume: 0.2,
+  clipGain: 0.03,            // the running page's videos
   exitVideoGain: 0.005,
   sting: (slug) => `media/page-audio/${slug}.wav`,
   // music has no intro sting on the original site

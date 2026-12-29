@@ -30,6 +30,7 @@ export class Player {
     this.look = { id: null, x: 0, y: 0, moved: 0, t: 0 };
     this.cursor = { x: 0, y: 0, inside: false };   // NDC of the free mouse cursor
     this.suppressClick = false;
+    this.grabId = null;              // pointer currently holding something that drags
     this.yawKick = 0;
     this.stickEl = document.getElementById('stick');
     this.knobEl = document.getElementById('stick-knob');
@@ -60,12 +61,24 @@ export class Player {
 
     // links, alerts and the cut-scene video sit on top of the view and keep their own clicks
     const overlay = (e) => e.target instanceof Element && e.target.closest('a, button, .alert, video');
+    const ndc = (e, r) => [((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1)];
     s.addEventListener('pointerdown', (e) => {
       this.suppressClick = false;
-      if (!this.enabled || this.locked || overlay(e)) return;
-      if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-        this.touchMode = true;
-        const r = s.getBoundingClientRect();
+      if (!this.enabled || overlay(e)) return;
+      const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+      if (touch) this.touchMode = true;
+      const r = s.getBoundingClientRect();
+      // a fader under the pointer is held, and follows it, instead of turning the view
+      if (this.grabId === null && this.hooks.onGrab) {
+        const [x, y] = ndc(e, r);
+        if (this.hooks.onGrab(x, y, this.locked)) {
+          this.grabId = e.pointerId;
+          try { s.setPointerCapture(e.pointerId); } catch (err) { /* not capturable */ }
+          return;
+        }
+      }
+      if (this.locked) return;
+      if (touch) {
         const lx = (e.clientX - r.left) / r.width, ly = (e.clientY - r.top) / r.height;
         if (this.stick.id === null && lx < 0.45 && ly > 0.38) {
           this.stick.id = e.pointerId; this.stick.ox = e.clientX; this.stick.oy = e.clientY;
@@ -86,6 +99,10 @@ export class Player {
         this.cursor.y = -(((e.clientY - r.top) / r.height) * 2 - 1);
         this.cursor.inside = true;
       }
+      if (e.pointerId === this.grabId) {
+        if (!this.locked) { const [x, y] = ndc(e, r); this.hooks.onGrabMove?.(x, y); }
+        return;
+      }
       if (!this.enabled || this.locked) return;
       if (e.pointerId === this.stick.id) {
         const dx = (e.clientX - this.stick.ox) / 46, dy = (e.clientY - this.stick.oy) / 46;
@@ -100,6 +117,7 @@ export class Player {
       }
     });
     const end = (e) => {
+      if (e.pointerId === this.grabId) { this.grabId = null; this.hooks.onGrabEnd?.(); }
       if (e.pointerId === this.stick.id) {
         this.stick.id = null; this.stick.x = this.stick.y = 0;
         this.stickEl.hidden = true;
@@ -231,9 +249,14 @@ export class Picker {
     this.v = new THREE.Vector2();
   }
 
-  pick(x, y, zone) {
+  /** Point the ray through a screen position without picking anything. */
+  aim(x, y) {
     this.v.set(x, y);
     this.ray.setFromCamera(this.v, this.camera);
+  }
+
+  pick(x, y, zone) {
+    this.aim(x, y);
     const o = this.ray.ray.origin, dir = this.ray.ray.direction;
     let best = null, bestT = Infinity;
     for (const h of this.world.hits) {
@@ -251,7 +274,10 @@ export class Picker {
         t0 = Math.max(t0, a); t1 = Math.min(t1, b);
         if (t0 > t1) ok = false;
       }
-      if (ok && t0 < bestT) { bestT = t0; best = h; }
+      if (!ok || t0 >= bestT) continue;
+      // a hit with a `probe` is a surface with several controls on it: ask which one
+      const target = h.probe ? h.probe(this.ray.ray) : h;
+      if (target) { bestT = t0; best = target; }
     }
     return best;
   }
