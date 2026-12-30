@@ -6,6 +6,7 @@ import { tex, textTex, windowTex, imageTex, LINK_BLUE, LINK_VISITED, VHS_FONT, M
 import { MESSAGES, AUDIO } from './data.js';
 import { buildDesk } from './desk.js';
 import { Flock } from './geese.js';
+import { Robots } from './robots.js';
 import { Reel } from './reel.js';
 
 const DOOR_H = 2.6;
@@ -408,7 +409,7 @@ function apps(f, sec, world, game) {
   const msg = textTex(['I know', "you're here."], {
     w: 128, h: 96, size: 26, font: VHS_FONT, weight: 'normal', color: '#fff', bg: '#0000aa',
   });
-  const monitors = [];
+  const monitors = [], seats = [];
   for (const d of [7.2, 9.4, 11.6]) {
     for (const x of [-2.5, 2.5]) {
       f.box(tex('wood'), x, 0, d, 1.7, 0.74, 0.85, { solid: true });
@@ -416,8 +417,12 @@ function apps(f, sec, world, game) {
       f.box(tex('keys'), x, 0.74, d + 0.27, 0.5, 0.03, 0.18, { cell: 99, tile: 0 });
       monitors.push(f.dynPanel(tex('black'), x, 1.01, d + 0.155, '+d', 0.44, 0.34));
       chair(f, x, d + 0.95, [0.5, 0.55, 0.9], -1);
+      seats.push({ x, d: d + 0.95 });
+      f.block(x, d + 0.82, 0.5, 0.78);          // whoever is in the chair, and their knees
     }
   }
+  // every chair is taken (see robots.js)
+  const robots = new Robots(f, seats);
 
   // the one machine that is still on
   f.box(tex('wood'), 0, 0, 13.35, 2.2, 0.74, 0.9, { solid: true });
@@ -432,7 +437,9 @@ function apps(f, sec, world, game) {
 
   const st = { phase: 0, n: 0, acc: 0, hold: 0 };
   return {
+    robots,
     tick(dt, t, loc) {
+      robots.update(dt, t, loc, game.player.eye.y);
       // a tired fluorescent tube
       z.light.value = Math.sin(t * 1.3) > 0.985 || Math.sin(t * 31) * Math.sin(t * 2.3) > 0.93 ? 0.35 : 1;
       if (st.phase === 0 && loc.d > 11.4) { st.phase = 1; st.acc = 0.2; }

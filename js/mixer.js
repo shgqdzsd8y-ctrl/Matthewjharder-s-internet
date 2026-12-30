@@ -1,7 +1,10 @@
 // mixer.js — the front-of-house desk in the AV room, as something you can play.
-// Eight channels and a main fader. Six channels are a small synthesized loop, one is
-// the room's own bed (the site's safecracker-hall recording), and the last has no
-// label. Everything goes through the same bus as the rest of the building's sound.
+// Nine channels and a main fader. Six channels are a small synthesized loop, one is
+// the room's own bed (the site's safecracker-hall recording), one has no label, and
+// the last is the speaker's microphone: whoever it is has not stopped talking.
+// Everything goes through the same bus as the rest of the building's sound.
+
+import { AUDIO } from './data.js';
 
 export const CHANNELS = [
   { label: 'KICK', trim: 0.72 },
@@ -12,8 +15,9 @@ export const CHANNELS = [
   { label: 'BELL', trim: 0.3 },
   { label: 'ROOM', trim: 1 },        // not a synth: the room bed's own level
   { label: '', trim: 0.5 },          // whatever this is plugged into
+  { label: 'SPEAKER', trim: 0.8 },   // the lectern microphone (media/mixer/speaker.mp3)
 ];
-export const ROOM = 6, UNKNOWN = 7, MAIN = 8;
+export const ROOM = 6, UNKNOWN = 7, SPEAKER = 8, MAIN = CHANNELS.length;
 
 const BPM = 84;
 const STEP = 60 / BPM / 4;            // one sixteenth
@@ -49,6 +53,7 @@ export class Engine {
     let seed = 12345;                              // the same hiss every time
     for (let i = 0; i < n; i++) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; d[i] = seed / 0x3fffffff - 1; }
     this.voiceBuffer = voiceBuffer ? this.reversed(voiceBuffer) : null;
+    this.speech = null;                            // the speaker's address, once it has loaded
     this.step = 0;
     this.next = 0;
   }
@@ -174,15 +179,33 @@ export class Engine {
     for (const n of this.voice.nodes) n.disconnect();
     this.voice = null;
   }
+
+  /** The speaker's channel: the address from its first word, round and round, for as long as the fader is up. */
+  startSpeech() {
+    if (this.talk || !this.speech) return;
+    const s = this.ctx.createBufferSource(); s.buffer = this.speech; s.loop = true;
+    s.connect(this.ch[SPEAKER].input);
+    s.start();
+    this.talk = s;
+  }
+
+  stopSpeech() {
+    const s = this.talk;
+    if (!s) return;
+    this.talk = null;
+    // the fader is already on its way down: let it get there before the tape stops
+    try { s.stop(this.ctx.currentTime + 0.2); } catch (e) { /* never started */ }
+    s.onended = () => s.disconnect();
+  }
 }
 
 /** The desk's state, its link to the building's sound, and its meters. */
 export class Mixer {
   constructor(sound) {
     this.sound = sound;
-    this.levels = [0, 0, 0, 0, 0, 0, UNITY, 0, 0.8];   // eight faders, then the main
-    this.mutes = new Array(9).fill(false);
-    this.meters = new Float32Array(9);                // 0..1, what the LED columns show
+    this.levels = CHANNELS.map((c, i) => (i === ROOM ? UNITY : 0)).concat(0.8);   // the channel faders, then the main
+    this.mutes = new Array(MAIN + 1).fill(false);
+    this.meters = new Float32Array(MAIN + 1);         // 0..1, what the LED columns show
     this.present = false;
     this.unknownTime = 0;                             // seconds channel 8 has been audible
     this.version = 0;                                 // bumps when a fader or mute changes
@@ -199,6 +222,7 @@ export class Mixer {
     this.taps[ROOM] = bed && !bed.gain.fake ? tap(bed.gain) : null;
     this.taps[MAIN] = tap(e.main);
     this.scope = new Uint8Array(256);
+    s.load(AUDIO.speaker).then((buf) => { e.speech = buf; });
     this.apply();
     return true;
   }
@@ -208,7 +232,7 @@ export class Mixer {
   /** Something on the desk other than the room bed is turned up. */
   get playing() {
     if (this.gain(MAIN) === 0) return false;
-    for (let i = 0; i < 8; i++) if (i !== ROOM && this.gain(i) > 0) return true;
+    for (let i = 0; i < MAIN; i++) if (i !== ROOM && this.gain(i) > 0) return true;
     return false;
   }
 
@@ -231,7 +255,7 @@ export class Mixer {
     if (!e) return;
     const t = s.ctx.currentTime;
     const set = (param, v) => param.setTargetAtTime(v, t, 0.03);
-    for (let i = 0; i < 8; i++) if (i !== ROOM) set(e.ch[i].fader.gain, this.gain(i));
+    for (let i = 0; i < MAIN; i++) if (i !== ROOM) set(e.ch[i].fader.gain, this.gain(i));
     set(e.main.gain, this.gain(MAIN));
     // the room channel is the bed itself, and the main fader sits above it like everything else
     s.setRoomScale(this.present ? Math.min(1.8, this.gain(ROOM) * this.gain(MAIN) / faderGain(0.8)) : 1);
@@ -253,13 +277,14 @@ export class Mixer {
     if (this.playing) {
       e.schedule(ctx.currentTime + 0.2);
       if (this.gain(UNKNOWN) > 0) e.startVoice(); else e.stopVoice();
-    } else e.stopVoice();
+      if (this.gain(SPEAKER) > 0) e.startSpeech(); else e.stopSpeech();
+    } else { e.stopVoice(); e.stopSpeech(); }
     this.unknownTime = this.gain(UNKNOWN) > 0.2 && this.gain(MAIN) > 0 ? this.unknownTime + dt : 0;
     this.readMeters(dt);
   }
 
   readMeters(dt) {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i <= MAIN; i++) {
       let peak = 0;
       const a = this.taps[i];
       if (a) {
@@ -283,6 +308,7 @@ export class Mixer {
     if (!e) return;
     e.out.gain.setTargetAtTime(0, this.sound.ctx.currentTime, 0.12);
     e.stopVoice();
+    e.stopSpeech();
     this.sound.setRoomScale(1);
     this.meters.fill(0);
   }

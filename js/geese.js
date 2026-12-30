@@ -2,8 +2,9 @@
 // hundred times: they stand shoulder to shoulder, give way only as far as they
 // must, close up again behind you, and every one of them watches you do it.
 import * as THREE from './vendor/three.module.min.js';
-import { Builder, V } from './build.js';
+import { V } from './build.js';
 import { tex } from './textures.js';
+import { quad as texQuad, instanced, wrap, clamp, ONE, BOTH } from './lowpoly.js';
 
 const SPACING = 0.5;      // between two geese at rest
 const R = 0.2;            // one goose's share of the floor (radius)
@@ -15,24 +16,8 @@ const SLOWEST = 0.7;      // ...up to this much of their speed
 // patches of the 'goose' texture: [u0, v0, u1, v1]
 const FEATHER = [0.04, 0.54, 0.46, 0.96], WING = [0.54, 0.54, 0.96, 0.96];
 const ORANGE = [0.06, 0.2, 0.44, 0.44], HEAD = [0.54, 0.04, 0.96, 0.46];
-const ONE = { affine: 0.5 }, BOTH = { affine: 0.5, doubleSide: true };
+const quad = (b, mat, pts, uv, from, o) => texQuad(b, tex('goose'), mat, pts, uv, from, o);
 const NECK = V(0, 0.44, -0.2), SHOULDER = V(0.11, 0.47, -0.03);
-
-/** Lit from above, as everything under a ceiling lamp is. */
-const shade = (n) => 0.62 + 0.38 * Math.max(-0.6, n.y * 0.85 + 0.15);
-
-function quad(b, mat, pts, uv, from, o = {}) {
-  let [p0, p1, p2, p3] = pts;
-  const t = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
-  const n = V(0, 0, 0).crossVectors(p1.clone().sub(p0), p3.clone().sub(p0));
-  if (n.lengthSq() < 1e-10) n.crossVectors(p2.clone().sub(p1), p3.clone().sub(p1));
-  n.normalize();
-  const mid = p0.clone().add(p1).add(p2).add(p3).multiplyScalar(0.25);
-  if (n.dot(mid.sub(from)) < 0) { [p1, p3] = [p3, p1]; [t[1], t[3]] = [t[3], t[1]]; n.negate(); }
-  const k = o.emit ? 1 : shade(n), c = o.tint || [1, 1, 1];
-  const batch = b.batch(tex('goose'), mat), p = [p0, p1, p2, p3];
-  for (const i of [0, 1, 2, 0, 2, 3]) batch.push(p[i], n, t[i][0], t[i][1], [k * c[0], k * c[1], k * c[2]], o.emit || 0);
-}
 
 /** A closed box between two rectangles: `a` and `b` are [x0, x1, y0, y1, z]. */
 function taper(b, a, c, uv, sides = uv) {
@@ -99,22 +84,6 @@ function buildHead(b) {
 function buildWing(b) {
   quad(b, BOTH, [V(0, 0, -0.1), V(0.4, 0, -0.03), V(0.37, 0, 0.13), V(0, 0, 0.14)], WING, V(0.2, -1, 0));
 }
-
-function instanced(build, count, light, color) {
-  const b = new Builder();
-  b.ambient = [1, 1, 1];                              // the light is per goose, not per vertex
-  build(b);
-  const [src] = b.meshes(light);
-  const mesh = new THREE.InstancedMesh(src.geometry, src.material, count);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = color;
-  mesh.frustumCulled = false;
-  mesh.matrixAutoUpdate = false;
-  return mesh;
-}
-
-const wrap = (a) => a - Math.round(a / (2 * Math.PI)) * 2 * Math.PI;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /**
  * The flock. `areas` are two rectangles ({ x0, x1, d0, d1 }) joined by a doorway

@@ -133,6 +133,7 @@ export const AUDIO = {
   musicGain: 0.3,
   finalVideoVolume: 0.2,
   reelGain: 0.18,            // the film in the Videography room, level with the music room
+  speaker: 'media/mixer/speaker.mp3',   // the desk's SPEAKER channel (synthesized; see README)
   clipGain: 0.03,            // the running page's videos
   exitVideoGain: 0.005,
   sting: (slug) => `media/page-audio/${slug}.wav`,

@@ -336,6 +336,28 @@ Object.assign(GEN, {
     g.fillStyle = '#060606'; g.fillRect(22, 21, 4, 4);                                    // the eye
     g.fillStyle = '#d8d8d0'; g.fillRect(23, 21, 1, 1);
   }),
+  // a robot, four patches: plate | joints and the face / one eye | the chest
+  robot: () => make(64, 64, 977, (g, r, w, h) => {
+    noise(g, w, h, r, [126, 136, 144], 6);                                                // painted steel
+    g.fillStyle = 'rgba(40,46,52,0.6)'; g.fillRect(0, 15, 32, 1); g.fillRect(15, 0, 1, 32);
+    g.fillStyle = 'rgba(232,238,242,0.4)'; g.fillRect(0, 0, 32, 1); g.fillRect(0, 0, 1, 32);
+    g.fillStyle = '#3a4147';
+    for (const [x, y] of [[3, 3], [28, 3], [3, 28], [28, 28]]) g.fillRect(x, y, 1, 1);    // rivets
+    g.fillStyle = '#24272b'; g.fillRect(32, 0, 32, 32);                                   // rubber, ribbed
+    g.fillStyle = '#14161a';
+    for (let y = 2; y < 32; y += 4) g.fillRect(32, y, 32, 1);
+    // the eye is all iris and pupil, the way an owl's is
+    const disc = (x, y, rad, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill(); };
+    g.fillStyle = '#050505'; g.fillRect(0, 32, 32, 32);
+    disc(16, 48, 14.5, '#6b3f06'); disc(16, 48, 13, '#ffa814'); disc(16, 48, 10, '#ffd558'); disc(16, 48, 6.5, '#000');
+    g.fillStyle = '#fff4c8'; g.fillRect(11, 43, 2, 2);
+    // the chest: a grille and three lamps
+    g.fillStyle = '#1a1d21'; g.fillRect(32, 32, 32, 32);
+    g.fillStyle = '#596168'; g.fillRect(32, 32, 32, 1); g.fillRect(32, 63, 32, 1); g.fillRect(32, 32, 1, 32); g.fillRect(63, 32, 1, 32);
+    g.fillStyle = '#07080a';
+    for (let y = 38; y < 58; y += 3) g.fillRect(36, y, 13, 1);
+    for (const [y, col] of [[39, '#2f8f3a'], [46, '#a8801c'], [53, '#8f2a22']]) { g.fillStyle = col; g.fillRect(54, y, 4, 4); }
+  }),
   pointer: () => {
     const c = canvas(32, 32); const g = c.getContext('2d');
     g.fillStyle = '#cc2200'; g.strokeStyle = '#5c1000'; g.lineWidth = 2;

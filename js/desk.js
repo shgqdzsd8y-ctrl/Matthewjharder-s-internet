@@ -4,13 +4,13 @@
 import * as THREE from './vendor/three.module.min.js';
 import { UP } from './build.js';
 import { tex, canvas, toTexture, UI_FONT } from './textures.js';
-import { CHANNELS, UNKNOWN, MAIN } from './mixer.js';
+import { CHANNELS, UNKNOWN, SPEAKER, MAIN } from './mixer.js';
 
-const WIDTH = 2.0, LEN = 0.9;          // the panel, in metres: across, and up the slope
+const WIDTH = 2.2, LEN = 0.9;          // the panel, in metres: across, and up the slope
 const RAKE = (36 * Math.PI) / 180;
 const PX = 256;                         // texture pixels per metre
-const STRIP = 0.2, FIRST = -0.95;       // channel strips start here and are this wide
-const MAIN_X = [0.67, 0.97];
+const STRIP = 0.2, FIRST = -1.05;       // channel strips start here and are this wide
+const MAIN_X = [FIRST + STRIP * MAIN + 0.02, FIRST + STRIP * MAIN + 0.32];
 // distances up the slope from the edge nearest the operator
 const TAPE = [0.03, 0.1], SLOT = [0.165, 0.565], MUTE = [0.615, 0.695], METER = [0.725, 0.875];
 const SEGS = 8;
@@ -80,8 +80,8 @@ export function buildDesk(f, game, x, d) {
       // the cap
       const cy = Y(SLOT[0] + (SLOT[1] - SLOT[0]) * mixer.levels[i]);
       g.fillStyle = '#000'; g.fillRect(px - 13, cy - 6, 28, 15);
-      g.fillStyle = i === MAIN ? '#c9302a' : i === UNKNOWN ? '#3b3d42' : '#d6d6d2'; g.fillRect(px - 14, cy - 8, 28, 15);
-      g.fillStyle = i === MAIN ? '#ff8d86' : i === UNKNOWN ? '#5a5d64' : '#fff'; g.fillRect(px - 14, cy - 8, 28, 2);
+      g.fillStyle = i === MAIN ? '#c9302a' : i === UNKNOWN ? '#3b3d42' : i === SPEAKER ? '#d9b02f' : '#d6d6d2'; g.fillRect(px - 14, cy - 8, 28, 15);
+      g.fillStyle = i === MAIN ? '#ff8d86' : i === UNKNOWN ? '#5a5d64' : i === SPEAKER ? '#ffe58a' : '#fff'; g.fillRect(px - 14, cy - 8, 28, 2);
       g.fillStyle = '#111'; g.fillRect(px - 14, cy - 1, 28, 2);
       // a strip of tape, labelled by hand
       const ty0 = Y(TAPE[1]), th = Y(TAPE[0]) - ty0, tw = Math.round((wide - 0.03) * PX);
@@ -94,7 +94,7 @@ export function buildDesk(f, game, x, d) {
         for (let k = 0; k < 5; k++) { g.moveTo(px - 19, ty0 + 4 + k * 2.5); g.lineTo(px + 19, ty0 + 5 + k * 2.2); }
         g.stroke();
       } else {
-        g.fillStyle = '#1b2f7a'; g.font = `bold 13px ${HAND}`;
+        g.fillStyle = '#1b2f7a'; g.font = `bold ${name(i).length > 5 ? 11 : 13}px ${HAND}`;
         g.fillText(name(i), px, ty0 + th / 2 + 1, tw - 4);
       }
       if (i < MAIN) { g.fillStyle = '#6d717a'; g.font = `9px ${UI_FONT}`; g.fillText(String(i + 1), px - 20, Y(MUTE[1]) - 5); }
@@ -102,7 +102,7 @@ export function buildDesk(f, game, x, d) {
     baseTex.needsUpdate = true;
   }
 
-  const lit = new Int8Array(9).fill(-1);
+  const lit = new Int8Array(MAIN + 1).fill(-1);
   function drawGlow() {
     const g = glow.getContext('2d');
     g.clearRect(0, 0, W, H);
@@ -164,7 +164,7 @@ export function buildDesk(f, game, x, d) {
       if (!land(ray, at)) return null;
       let i = -1;
       if (at.x >= MAIN_X[0] && at.x <= MAIN_X[1]) i = MAIN;
-      else if (at.x >= FIRST && at.x < FIRST + STRIP * 8) i = Math.floor((at.x - FIRST) / STRIP);
+      else if (at.x >= FIRST && at.x < FIRST + STRIP * MAIN) i = Math.floor((at.x - FIRST) / STRIP);
       if (i < 0) return null;
       if (at.v >= SLOT[0] - 0.04 && at.v <= SLOT[1] + 0.035) return faders[i];
       if (at.v > SLOT[1] + 0.035 && at.v <= MUTE[1] + 0.012) return mutes[i];

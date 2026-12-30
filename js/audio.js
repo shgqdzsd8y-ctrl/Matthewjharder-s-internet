@@ -58,6 +58,13 @@ export class Sound {
       .then((buf) => { this.stings.set('index', buf); this.sting('index'); }).catch(() => {});
   }
 
+  /** A sound file of the site's own, decoded. Resolves to null where it cannot be read or played. */
+  load(url) {
+    if (!this.ctx || !net.readable) return Promise.resolve(null);
+    return fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => this.ctx.decodeAudioData(b)).catch(() => null);
+  }
+
   /** Route a media element through the bus. Returns its gain node (or a stand-in). */
   route(el, level) {
     if (!this.ctx || !net.readable) { el.volume = Math.min(1, level); return { gain: { value: level }, fake: el }; }

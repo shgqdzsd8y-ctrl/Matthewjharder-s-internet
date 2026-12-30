@@ -6,7 +6,9 @@ You stand in an octagonal room with a roulette wheel. Each spin opens the next o
 
 Once all eight rooms have been visited, going back to the wheel puts you in a cell instead. The ending tape plays there, the purple guest from it stands in the corridor as a flat sprite that always faces you, and the gate shuts when the tape says so. The "Unless..." link is on a note on the bars. Tap the guest to play the tape again.
 
-The front-of-house desk in the AV room works: eight channels and a main fader. Drag a fader cap (or tap its slot) and tap `MUTE`. Six channels are a small synthesized loop, `ROOM` is the room's own sound, and channel 8 is not labelled.
+The front-of-house desk in the AV room works: nine channels and a main fader. Drag a fader cap (or tap its slot) and tap `MUTE`. Six channels are a small synthesized loop, `ROOM` is the room's own sound, and channel 8 is not labelled.
+
+The ninth channel, `SPEAKER`, is the lectern microphone. Any time its fader is up, a synthesized voice gives the same short address about corporate synergy from the top, and round again, until the fader comes down (`media/mixer/speaker.mp3`).
 
 The Writing room holds two pieces: the essay behind the mirror, and the paper *El Elyon / Yahweh / Logos* on the lectern to its right, with its notes linked both ways and the original PDF one click away.
 
@@ -19,6 +21,10 @@ The Videography room's screen runs a film on a loop (`media/videography/reel.mp4
 In the darkroom, look at the prints and then turn to leave: the sitter from the second print is standing in front of you with his hands up, and behind him the dark figure has a camera raised. The flash goes off, they are gone, and the picture it took of you develops in the last tray.
 
 Der Danische is full of geese, wall to wall, about a hundred and eighty of them. They give way only as far as they must, so you wade: walking speed drops to under a third. They close up again behind you, every head follows you, and they go quiet if you stand still.
+
+Every chair in the Apps room is taken by a robot, hands on the keys, facing its screen. Their heads turn to wherever you are and keep turning: past the shoulder and on round the back, up to three quarters of a turn either way, as an owl's does. Now and then one puts its head on one side.
+
+Each room's spoken line is the original site's recording, with one exception: on the site, `media/page-audio/photography.wav` is a byte-for-byte copy of `videography.wav`, so the Photography page announces the videos. Here that file is a new line, "This is where the photos are", from a different synthesizer (see below), matched to the others in format, pitch, length and level. If the voice the other lines were made with is to hand, a new recording saved over that file replaces it.
 
 ## Run it
 
@@ -60,6 +66,8 @@ js/world.js         the hub, the wheel, doors and corridors
 js/rooms.js         one builder per section
 js/jail.js          the ending: the cell block, the guest, the tape that drives it
 js/geese.js         the flock in Der Danische: one goose drawn many times, and how they behave
+js/robots.js        the robots at the terminals in the Apps room, and how their heads follow you
+js/lowpoly.js       what those two are modelled with: quads, boxes, limbs, instancing
 js/reel.js          the looping film on the Videography room's screen
 js/body.js          the player's own figure, seen only in the mirror and in the darkroom print
 js/desk.js          the mixing desk as an object: panel, meters, what a click lands on
@@ -77,7 +85,9 @@ fonts/              VT323 (SIL OFL 1.1)
 images/ media/      the site's own photos, audio and video; `images/thumbs` and
                     `images/web` are downsized copies made for the game;
                     `images/ending/guest.png` is cut from `media/final.mp4`;
-                    `images/photography/photo-02-figure.png` is cut from `photo-02.jpg`
+                    `images/photography/photo-02-figure.png` is cut from `photo-02.jpg`;
+                    `media/mixer/speaker.mp3` and `media/page-audio/photography.wav`
+                    are synthesized speech, made for the game
 ```
 
 To replace the looping film, put a new file at `media/videography/reel.mp4` (or change `reel.src` in `js/data.js`). The one there is a 4:3, 480×360, 30 fps copy of the original, about 6 MB; Cloudflare Pages refuses files over 25 MB. This makes one from a 16:9 file with a 4:3 picture in the middle:
@@ -85,6 +95,22 @@ To replace the looping film, put a new file at `media/videography/reel.mp4` (or 
 ```sh
 ffmpeg -i in.mp4 -vf "crop=ih*4/3:ih,scale=480:360,fps=30" -c:v libx264 -profile:v main -crf 25 \
   -maxrate 1400k -bufsize 2800k -c:a aac -b:a 112k -movflags +faststart media/videography/reel.mp4
+```
+
+The two synthesized voice files were made with [Flite](http://www.festvox.org/flite/) (CMU, BSD-style licence), which runs offline:
+
+```sh
+# the Photography room's line: the "kal16" voice, raised to the pitch of the site's other lines
+flite -voice kal16 --setf int_f0_target_mean=172 --setf int_f0_target_stddev=60 --setf duration_stretch=1.12 \
+  -t "This is where the photos are." line.wav        # then 11025 Hz mono, 16-bit, about -20 dB RMS
+
+# the speaker's address: the "rms" voice, then band-limited and given a short echo, as through a hall's PA
+# (address.txt: "We have to promote corporate synergy, people! / Here's the Earth. The Sun. And the Moon, people! /
+#  We have to become more efficient, and deliver more value than our competitor. / Being an insurance agent is
+#  hard work. But you know what's more difficult? / Being a real estate agent!" — one sentence group per paragraph)
+flite -voice rms -f address.txt speech.wav
+ffmpeg -i speech.wav -af "highpass=f=170,lowpass=f=4600,acompressor=threshold=-22dB:ratio=4:attack=5:release=120:makeup=4,aecho=0.9:0.9:105:0.2,apad=pad_dur=1.1" \
+  -ar 22050 -ac 1 -c:a libmp3lame -b:a 48k media/mixer/speaker.mp3   # after trimming to the first word and normalising the peak
 ```
 
 To change what a room says or links to, edit `js/data.js`. To change what a room looks like, edit its builder in `js/rooms.js`.
