@@ -1,6 +1,7 @@
 // state.js — progress for this browser session (sessionStorage, like the original
 // site): which doors the wheel has opened, which sections were visited, which links
-// were followed, and whether the ending has played.
+// were followed, whether the ending has played, whether the water was accepted in the
+// Running room, and whether that got you let out afterwards.
 import { SECTIONS } from './data.js';
 
 const KEY = 'portfolio_game_v1';
@@ -12,6 +13,8 @@ export class State {
     this.visited = new Set();     // section slugs
     this.links = new Set();       // urls followed
     this.finale = false;
+    this.water = false;           // the shadow's water was taken
+    this.free = false;            // ...and it came back for you
     this.watchers = new Map();
     if (saved && typeof saved === 'object' && 'opened' in saved) this.apply(saved);
     else this.load();
@@ -22,6 +25,8 @@ export class State {
     this.visited = new Set((Array.isArray(o.visited) ? o.visited : []).filter((s) => SECTIONS.some((x) => x.slug === s)));
     this.links = new Set(Array.isArray(o.links) ? o.links : []);
     this.finale = !!o.finale;
+    this.water = !!o.water;
+    this.free = !!o.free;
   }
 
   load() {
@@ -32,7 +37,10 @@ export class State {
   }
 
   toJSON() {
-    return { opened: this.opened, visited: [...this.visited], links: [...this.links], finale: this.finale };
+    return {
+      opened: this.opened, visited: [...this.visited], links: [...this.links],
+      finale: this.finale, water: this.water, free: this.free,
+    };
   }
 
   save() {

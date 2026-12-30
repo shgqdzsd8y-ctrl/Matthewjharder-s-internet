@@ -117,6 +117,8 @@ export const MESSAGES = [
 export const FINALE = {
   video: 'media/final.mp4',
   text: "You're here forever now (:",
+  // ...unless you took the water in the Running room: then, once the joke has landed, you are let out
+  release: 'Sometimes it pays to accept the hospitality of shadows.',
   linkText: 'Unless...',
   url: 'https://pay.bluevine.com/p/fd4a390e8734468eaefc4e886cf914cb',
 };

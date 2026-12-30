@@ -2,6 +2,7 @@
 // Nine channels and a main fader. Six channels are a small synthesized loop, one is
 // the room's own bed (the site's safecracker-hall recording), one has no label, and
 // the last is the speaker's microphone: whoever it is has not stopped talking.
+// There is one effect, on one button, for that one channel: SURPRISE PING PONG DELAY.
 // Everything goes through the same bus as the rest of the building's sound.
 
 import { AUDIO } from './data.js';
@@ -24,6 +25,7 @@ const STEP = 60 / BPM / 4;            // one sixteenth
 const STEPS = 32;                     // two bars
 const OUT = 0.25;                     // the desk's level in the building's mix
 const UNITY = 0.75;                   // fader position of 0 dB, as on a real desk
+const PONG = 0.31, PONG_BACK = 0.74;  // the ping pong delay: seconds a side, and how much of each bounce comes back
 
 /** Fader position (0..1) to gain: silent at the bottom, unity three quarters up. */
 export const faderGain = (v) => (v <= 0.005 ? 0 : (v / UNITY) ** 2);
@@ -47,6 +49,19 @@ export class Engine {
       input.connect(fader); fader.connect(this.main);
       return { input, fader };
     });
+    // the one effect on the desk: the speaker's channel thrown from one side of the room
+    // to the other and back, a little quieter each time. Off until its button is pressed.
+    const send = (this.pongSend = ctx.createGain()); send.gain.value = 0;
+    const left = ctx.createDelay(1), right = ctx.createDelay(1), across = ctx.createGain(), back = ctx.createGain();
+    const sides = ctx.createChannelMerger(2), ret = ctx.createGain();
+    left.delayTime.value = right.delayTime.value = PONG;
+    across.gain.value = back.gain.value = PONG_BACK;
+    ret.gain.value = 0.9;
+    this.ch[SPEAKER].fader.connect(send); send.connect(left);
+    left.connect(across); across.connect(right); right.connect(back); back.connect(left);
+    left.connect(sides, 0, 0); right.connect(sides, 0, 1);
+    sides.connect(ret); ret.connect(this.main);
+    this.pongOut = ret;
     const n = ctx.sampleRate;
     this.noise = ctx.createBuffer(1, n, n);
     const d = this.noise.getChannelData(0);
@@ -207,6 +222,7 @@ export class Mixer {
     this.mutes = new Array(MAIN + 1).fill(false);
     this.meters = new Float32Array(MAIN + 1);         // 0..1, what the LED columns show
     this.present = false;
+    this.pong = false;                                // SURPRISE PING PONG DELAY, on the speaker
     this.unknownTime = 0;                             // seconds channel 8 has been audible
     this.version = 0;                                 // bumps when a fader or mute changes
   }
@@ -249,6 +265,12 @@ export class Mixer {
     return this.mutes[i];
   }
 
+  togglePong() {
+    this.pong = !this.pong; this.version++;
+    this.apply();
+    return this.pong;
+  }
+
   /** Push the fader and mute positions into the audio graph. */
   apply() {
     const e = this.engine, s = this.sound;
@@ -257,6 +279,7 @@ export class Mixer {
     const set = (param, v) => param.setTargetAtTime(v, t, 0.03);
     for (let i = 0; i < MAIN; i++) if (i !== ROOM) set(e.ch[i].fader.gain, this.gain(i));
     set(e.main.gain, this.gain(MAIN));
+    set(e.pongSend.gain, this.pong ? 1 : 0);
     // the room channel is the bed itself, and the main fader sits above it like everything else
     s.setRoomScale(this.present ? Math.min(1.8, this.gain(ROOM) * this.gain(MAIN) / faderGain(0.8)) : 1);
   }

@@ -83,7 +83,7 @@ class Game {
     for (let k = 0; k < s.opened; k++) w.openDoor(k, true);
     this.syncWheel();
     // everything seen: there is no hub to come back to any more
-    if (s.complete || s.finale) this.goJail(true);
+    if ((s.complete || s.finale) && !s.free) this.goJail(true);
   }
 
   /** Signs, wheel and counter as the saved progress has them. */
@@ -139,7 +139,7 @@ class Game {
     else this.player.lock();
     if (!this.state.complete || this.state.finale) this.sound.setBed('hub', 2.5, 2.6);
     this.fxs.static = 1; this.fxs.staticRate = 0.9;
-    this.ui.setStatus(this.state.finale ? FINALE.text : this.jailed ? '…' : 'Ready.');
+    this.ui.setStatus(!this.jailed ? 'Ready.' : this.state.finale ? FINALE.text : '…');
     this.unlockTape();
   }
 
@@ -387,10 +387,25 @@ class Game {
   }
 
   goHub() {
-    if (this.state.complete) { this.goJail(); return; }
+    if (this.state.complete && !this.state.free) { this.goJail(); return; }
     this.fx.static(0.5);
     this.sound.static(0.4, 0.18);
     this.player.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw);
+  }
+
+  /** Let out of the block, through the door at the end of it: the building is yours again. */
+  walkFree() {
+    if (!this.jailed) return;
+    const w = this.world;
+    w.jail.leave(); w.leaveJail();
+    this.jailed = false;
+    this.zone = 'jail';                       // so that the hub is walked into afresh
+    this.player.teleport(SPAWN.x, SPAWN.z, SPAWN.yaw);
+    this.fx.flash(); this.fx.static(0.9);
+    this.sound.static(0.6, 0.2);
+    this.sound.door();
+    this.sound.setBed('hub', 2);
+    this.ui.setStatus('Ready.');
   }
 
   /**
@@ -435,7 +450,7 @@ class Game {
       if (l.d > 0.05 && Math.abs(l.x) < 5.6) { z = k; loc = l; break; }
     }
     // the last door has been walked back out of: what is on the other side is not the hub
-    if (z === 'hub' && !this.jailed && this.state.complete) this.goJail();
+    if (z === 'hub' && !this.jailed && this.state.complete && !this.state.free) this.goJail();
     if (this.jailed) { z = 'jail'; loc = this.world.jail.frame.toLocal(this.player.pos); }
     this.loc = loc;
     if (z !== this.zone) this.changeZone(z);

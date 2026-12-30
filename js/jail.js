@@ -3,6 +3,10 @@
 // Its sound plays from the tape, and the purple guest from it stands in the block as
 // a flat cut-out that always faces you, on the tape's own timing: he talks, backs
 // away down the corridor, is suddenly at your door, and the gate rolls shut.
+//
+// That is the ending, unless the water was accepted in the Running room. Then the
+// thing in the cell down the corridor waits until the note on your door has had time
+// to be read, breaks its own bars down, walks up to your gate and opens it.
 import * as THREE from './vendor/three.module.min.js';
 import { Zone, Frame, dynamicMesh, V, UP } from './build.js';
 import { tex, textTex, imageTex, LINK_BLUE, LINK_VISITED, MONO_FONT, UI_FONT } from './textures.js';
@@ -25,6 +29,14 @@ const SEAL = 26.6;                    // the note
 const TAPE_END = 33.9;
 const D_NEAR = 6.0, D_FAR = 15.5, D_DOOR = 4.4;
 
+// The other ending. HIS is the cell the tape shows the shadow in: the second on the left.
+const HIS = 1, HIS_D = 4.2 + HIS * 3 + 1.2;
+const WAIT_READ = 5, WAIT_MIN = 12, WAIT_MAX = 34;    // after the note's link was followed; at least; at most (seconds)
+const SLIDE = 0.8;                    // how far the note rides the gate before the fixed bars stop it
+// the breakout, in seconds from its first sound
+const HIT = [0, 1.1, 2.0], BREAK = 2.9, DOWN = 3.45, OUT = 4.4, AT_GATE = 7.6, LOCK = 8.3, ROLL0 = 8.7, ROLL1 = 10.3, ASIDE = 11.5;
+const mix = (a, b, u) => a + (b - a) * clamp01(u);
+
 // images/ending/guest.png: 8 x 6 cells cut from the tape. 0-35 the sunglasses loop
 // at 8 fps; 36-45 the last second before the gate, at 10 fps from 21.8 s.
 const COLS = 8, ROWS = 6, SPR_H = 1.8, SPR_W = (1.8 * 112) / 144;
@@ -39,6 +51,7 @@ export class Jail {
     this.video = document.getElementById('final-video');
     this.seq = { on: false, T: 0, wait: -1, replay: false, cut: false, shut: false, virtual: false, stall: 0 };
     this.idle = { away: 0, spot: 0 };
+    this.rel = { on: false, T: 0, wait: 0, read: 0, seen: false, shake: 0, step: 0 };
     this.sealed = false;
     this.guestD = D_NEAR;
     this.build();
@@ -113,15 +126,29 @@ export class Jail {
         f.wall(concrete, x, d1, xb, d1, 0, H, '-d', o);
         f.floor(concrete, Math.min(x, xb), Math.max(x, xb), d0, d1, 0, { tint: [0.4, 0.4, 0.43], cell: 1.4 });
         f.ceil(dark, Math.min(x, xb), Math.max(x, xb), d0, d1, H, { cell: 1.4 });
+        if (s < 0 && i === HIS) continue;          // that cell's front is its own piece: it comes down
         f.panel(barsMap, x, H / 2, (d0 + d1) / 2, facing, 2.4, H, { uv: [0, 0, 5, 1], cell: 0.9, mat: { affine: 0, doubleSide: true } });
       }
     }
+    // the front of the shadow's cell, hinged along the floor
+    this.cellFront = dynamicMesh((b) => {
+      b.light(V(W, 2.5, HIS_D - 6.4), [0.72, 0.9, 0.82], 0.62, 6.5);
+      b.light(V(W, 2.5, HIS_D - 12.4), [0.72, 0.9, 0.82], 0.62, 6.5);
+      b.rect(barsMap, V(0, H / 2, 0), V(1, 0, 0), UP, 2.4, H, { uv: [0, 0, 5, 1], cell: 0.9, mat: { affine: 0, doubleSide: true } });
+    }, { light: zone.light, ambient: zone.b.ambient });
+    this.cellFront.position.copy(f.P(-W, 0, HIS_D));
+    zone.group.add(this.cellFront);
     for (const d of [6.4, 12.4, 18.4, 24.4]) {
       f.light(0, 2.5, d, [0.72, 0.9, 0.82], 0.62, 6.5);
       f.panel(tex('lamp'), 0, H - 0.01, d, '-y', 0.5, 0.16, { emit: 1, tint: [0.72, 0.9, 0.82] });
     }
     f.light(0, 2.2, END - 0.6, [1, 0.1, 0.05], 0.8, 5);
-    f.panel(tex('red'), 0, 2.3, END - 0.02, '-d', 0.22, 0.12, { emit: 1 });
+    f.panel(tex('red'), 0, 2.42, END - 0.02, '-d', 0.22, 0.12, { emit: 1 });
+    // the way out of the block. It is not for you — unless you are let out of your cell
+    f.panel(tex('door'), 0, 1.05, END - 0.02, '-d', 1.1, 2.1, { tint: [0.75, 0.8, 0.85], mat: { affine: 0 } });
+    const exit = textTex('EXIT', { w: 96, h: 40, size: 30, font: UI_FONT, color: '#7dffa0', bg: '#06200e', border: '#3fbf66' });
+    this.exitSign = f.dynPanel(exit.texture, 0, 2.38, END - 0.04, '-d', 0.62, 0.26, { tint: [1.5, 1.5, 1.5] });
+    this.exitSign.visible = false;
 
     // a monitor on the wall outside, turned toward your cell: it shows the tape itself
     const n = f.N('-d').multiplyScalar(0.88).addScaledVector(f.N('+x'), 0.48).normalize();
@@ -151,8 +178,10 @@ export class Jail {
     game.state.watchLink(FINALE.url, (v) => note.redraw({ lines: lines(v) }));
     this.note = f.dynPanel(note.texture, 0.42, 1.5, BARS - 0.05, '-d', 0.66, 0.44, { tint: [0.9, 0.9, 0.9] });
     this.noteHit = f.hit(0.42, 1.5, BARS - 0.1, 0.8, 0.56, 0.4, {
-      label: FINALE.linkText, verb: 'OPEN', url: FINALE.url, range: 4.2, enabled: false, onUse: () => game.ui.openFinaleLink(),
+      label: FINALE.linkText, verb: 'OPEN', url: FINALE.url, range: 4.2, enabled: false,
+      onUse: () => { this.rel.seen = true; game.ui.openFinaleLink(); },
     });
+    this.noteAt = this.noteHit.c.clone();
 
     this.setGate(0);
     this.setFrame(ARMS_CROSSED);
@@ -185,7 +214,13 @@ export class Jail {
   /** 0 = open (parked to the right), 1 = shut. */
   setGate(u) {
     this.gateU = u;
-    this.gate.position.copy(this.frame.P((1 - u) * (DOOR * 2 - 0.04), 0, BARS + 0.08));
+    const along = (1 - u) * (DOOR * 2 - 0.04), f = this.frame;
+    this.gate.position.copy(f.P(along, 0, BARS + 0.08));
+    // the note hangs on it, and goes with it as far as the fixed bars let it
+    if (!this.note) return;
+    const ride = Math.min(SLIDE, along);
+    this.note.group.position.copy(f.ax).multiplyScalar(ride);
+    this.noteHit.c.copy(this.noteAt).addScaledVector(f.ax, ride);
   }
 
   // ── arriving ───────────────────────────────────────────────
@@ -194,6 +229,10 @@ export class Jail {
     const s = this.seq;
     s.on = false; s.replay = false; s.cut = false; s.shut = false; s.T = 0; s.wait = -1;
     this.world.watcher.visible = false;
+    Object.assign(this.rel, { on: false, T: 0, wait: 0, read: 0, shake: 0 });
+    this.cellFront.rotation.z = 0; this.cellFront.position.y = 0;
+    this.exitSign.visible = false;
+    this.guest.visible = true;
     if (ended) {
       this.seal(true);
       this.setFrame(GRIN); this.place(0, D_DOOR);
@@ -214,6 +253,7 @@ export class Jail {
   leave() {
     const s = this.seq;
     s.on = false; s.wait = -1;
+    this.rel.on = false;
     this.video.pause();
     if (this.gain) this.game.sound.ramp(this.gain, 0, 0.05);
     if (this.vtex) this.monitor.setMap(this.world.staticTex.texture);
@@ -277,7 +317,13 @@ export class Jail {
       if (s.wait <= 0) this.startTape(false);
     }
     if (s.on) this.runTape(dt);
-    else if (this.sealed && live) this.idleTick(dt, t);
+    else if (this.rel.on) this.runRelease(dt, t);
+    else if (this.sealed && live) { this.idleTick(dt, t); this.awaitRelease(dt); }
+    // let out: the door at the far end is the way back into the building
+    if (g.state.free && live && !this.rel.on) {
+      const l = this.frame.toLocal(g.player.pos);
+      if (l.d > END - 1.0 && Math.abs(l.x) < 0.9) { g.walkFree(); return; }
+    }
     this.guest.position.y = Math.sin(t * 1.7) * 0.012;
     this.world.face(this.guest, g.player.pos);
     if (this.world.watcher.visible) this.world.face(this.world.watcher, g.player.pos);
@@ -364,6 +410,76 @@ export class Jail {
     this.guestHit.enabled = true;
     this.idle.away = 0; this.idle.spot = 0;
     this.setFrame(GRIN); this.place(0, D_DOOR);
+  }
+
+  // ── the other ending ───────────────────────────────────────
+  /** Sealed in, with the water taken: it comes for you once the note has had its moment. */
+  awaitRelease(dt) {
+    const g = this.game, st = g.state, r = this.rel;
+    if (!st.water || st.free) return;
+    r.wait += dt;
+    if (r.seen || st.isLinkVisited(FINALE.url)) r.read += dt;     // the joke has been seen; this only counts once its window is shut
+    if ((r.read > WAIT_READ && r.wait > WAIT_MIN) || r.wait > WAIT_MAX) this.startRelease();
+  }
+
+  startRelease() {
+    const r = this.rel, w = this.world.watcher;
+    Object.assign(r, { on: true, T: 0, shake: 0, step: 0, hits: 0, broke: false, down: false, lock: false, roll: false, open: false });
+    this.guestHit.enabled = false;
+    w.position.copy(this.frame.P(-W - 0.3, 0, HIS_D + 0.45));     // at its bars
+    w.visible = true;
+    this.game.ui.setStatus('…');
+  }
+
+  runRelease(dt, t) {
+    const g = this.game, r = this.rel, f = this.frame, w = this.world.watcher;
+    const T = (r.T += dt);
+    // it throws itself at the bars: once, twice, three times
+    while (r.hits < HIT.length && T >= HIT[r.hits]) {
+      r.hits++; r.shake = 1;
+      g.sound.rattle(0.55 + r.hits * 0.15);
+      g.fx.glitch(0.15 + r.hits * 0.12, 0.3);
+    }
+    r.shake = Math.max(0, r.shake - dt * 2.4);
+    if (T < BREAK) this.cellFront.rotation.z = Math.sin(t * 75) * 0.04 * r.shake;
+    else if (!r.down) {
+      // ...and the fourth time they come down, flat across the corridor
+      if (!r.broke) { r.broke = true; g.sound.rattle(1.2); }
+      const u = clamp01((T - BREAK) / (DOWN - BREAK));
+      this.cellFront.rotation.z = -(Math.PI / 2) * u * u;
+      if (u >= 1) {
+        r.down = true;
+        this.cellFront.position.y = 0.035;
+        g.sound.slam(); g.fx.glitch(0.9, 0.5); g.fx.static(0.25);
+        // nobody is standing at your door any more
+        this.guest.visible = false; this.place(0, END + 30);
+      }
+    }
+    // out of its cell, and up the corridor to your gate
+    if (T >= DOWN) {
+      const out = clamp01((T - DOWN) / (OUT - DOWN)), up = clamp01((T - OUT) / (AT_GATE - OUT));
+      const aside = clamp01((T - ROLL1 - 0.3) / (ASIDE - ROLL1 - 0.3));
+      const x = mix(mix(-W - 0.3, 0, out), -1.15, aside * aside * (3 - 2 * aside));
+      const d = mix(mix(HIS_D + 0.45, HIS_D - 0.3, out), BARS + 1.15, up) + aside * 0.25;
+      const walking = (T < AT_GATE) || (aside > 0 && aside < 1);
+      w.position.copy(f.P(x, 0, d));
+      w.position.y = walking ? Math.abs(Math.sin(T * 5.6)) * 0.035 : 0;
+      r.step -= dt;
+      if (walking && r.step <= 0) { r.step = 0.56; g.sound.step(0.8, 0.6); }
+    }
+    // the lock, and then the gate, back the way it came
+    if (T >= LOCK && !r.lock) { r.lock = true; g.sound.click(); g.sound.thunk(); }
+    if (T >= ROLL0 && !r.roll) { r.roll = true; g.sound.roll(ROLL1 - ROLL0); }
+    if (T >= ROLL0) this.setGate(1 - clamp01((T - ROLL0) / (ROLL1 - ROLL0)));
+    if (T >= ROLL1 && !r.open) {
+      r.open = true;
+      this.doorSeg.on = false;
+      this.exitSign.visible = true;
+      g.state.free = true; g.state.save();
+      g.ui.setStatus(FINALE.release);
+      g.ui.alert(FINALE.release, { hold: 12000 });
+    }
+    if (T >= ASIDE + 0.2) { r.on = false; w.position.y = 0; }
   }
 
   /** Afterwards he never leaves. He only moves while you are not looking. */

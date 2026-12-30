@@ -255,6 +255,24 @@ Object.assign(GEN, {
     g.fillStyle = '#e8e4d0'; g.fillRect(13, 8, 2, 2); g.fillRect(18, 8, 2, 2); // eyes
     return toTexture(c, false);
   },
+  // the same figure with a glass of water held out at arm's length (a wider picture: 48 x 80)
+  figureWater: () => {
+    const c = canvas(48, 80); const g = c.getContext('2d');
+    g.fillStyle = g.strokeStyle = '#050506';
+    g.beginPath(); g.ellipse(24, 9, 5, 7, 0, 0, 7); g.fill();                 // head
+    g.fillRect(21, 14, 6, 5);                                                 // neck
+    g.beginPath(); g.moveTo(14, 20); g.lineTo(34, 20); g.lineTo(31, 56); g.lineTo(17, 56); g.fill(); // torso
+    g.fillRect(11, 20, 4, 40);                                                // one long arm, hanging
+    g.fillRect(18, 54, 5, 26); g.fillRect(25, 54, 5, 26);                     // legs
+    g.lineWidth = 3.6; g.lineJoin = g.lineCap = 'round';
+    g.beginPath(); g.moveTo(34, 22); g.lineTo(40, 36); g.lineTo(35, 37); g.stroke();   // the other, bent up to hold it out
+    g.fillStyle = '#e4f3ff'; g.fillRect(30, 24, 8, 13);                       // the glass, in front of it
+    g.fillStyle = '#4fa9ea'; g.fillRect(31, 28, 6, 8);                        // and what is in it
+    g.fillStyle = '#ffffff'; g.fillRect(31, 25, 1, 3); g.fillRect(32, 29, 1, 5);
+    g.fillStyle = '#050506'; g.fillRect(32, 37, 5, 2);                        // its fingers, under the glass
+    g.fillStyle = '#e8e4d0'; g.fillRect(21, 8, 2, 2); g.fillRect(26, 8, 2, 2); // eyes
+    return toTexture(c, false);
+  },
   // the same figure with a camera up to its face, looking over the top of it
   figureCamera: () => {
     const c = canvas(32, 80); const g = c.getContext('2d');
@@ -357,6 +375,13 @@ Object.assign(GEN, {
     g.fillStyle = '#07080a';
     for (let y = 38; y < 58; y += 3) g.fillRect(36, y, 13, 1);
     for (const [y, col] of [[39, '#2f8f3a'], [46, '#a8801c'], [53, '#8f2a22']]) { g.fillStyle = col; g.fillRect(54, y, 4, 4); }
+  }),
+  // 16 x 16: chitin above, and below it the patch a spider's eyes are cut from
+  spider: () => make(16, 16, 613, (g, r, w, h) => {
+    noise(g, w, h, r, [30, 22, 19], 9);
+    g.fillStyle = '#0a0606'; g.fillRect(0, 8, 8, 8);
+    g.fillStyle = '#ff2a1a'; g.fillRect(1, 10, 2, 3); g.fillRect(5, 10, 2, 3);
+    g.fillStyle = '#ff9a80'; g.fillRect(1, 10, 1, 1); g.fillRect(5, 10, 1, 1);
   }),
   pointer: () => {
     const c = canvas(32, 32); const g = c.getContext('2d');

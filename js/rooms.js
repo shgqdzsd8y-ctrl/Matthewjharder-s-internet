@@ -5,8 +5,10 @@ import { dynamicMesh, V, UP } from './build.js';
 import { tex, textTex, windowTex, imageTex, LINK_BLUE, LINK_VISITED, VHS_FONT, MONO_FONT } from './textures.js';
 import { MESSAGES, AUDIO } from './data.js';
 import { buildDesk } from './desk.js';
+import { buildSwitcher, slideTex } from './switcher.js';
 import { Flock } from './geese.js';
 import { Robots } from './robots.js';
+import { Spiders, HOLD } from './spiders.js';
 import { Reel } from './reel.js';
 
 const DOOR_H = 2.6;
@@ -52,11 +54,6 @@ function say(game, zone, secs, text) {
   game.later(secs, () => { if (game.zone === zone.id) game.alert(text); });
 }
 
-function turnToward(a, b, max) {
-  let d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-  if (Math.abs(d) > max) d = Math.sign(d) * max;
-  return a + d;
-}
 
 // ── 0 · AV — the ballroom, after everyone left ───────────────
 function av(f, sec, world, game) {
@@ -73,11 +70,15 @@ function av(f, sec, world, game) {
 
   // stage and its screen
   f.box(tex('wood'), 0, 0, 14.1, 6.4, 0.4, 1.8, { solid: true });
-  const noSignal = textTex('NO SIGNAL', {
-    w: 256, h: 112, size: 44, font: VHS_FONT, weight: 'normal', color: '#e8e8ff', bg: '#10209a',
-  });
-  const screen = f.dynPanel(noSignal.texture, 0, 2.15, 14.95, '-d', 5.2, 2.3, { tint: [1.5, 1.5, 1.7] });
+  const slide = slideTex(['How to make incredible', 'insurance profits'], '- probably an LLM');
+  const screen = f.dynPanel(slide, 0, 2.15, 14.95, '-d', 5.2, 2.3, { tint: [1.5, 1.5, 1.7] });
   screen.mesh.layers.set(2);                 // cameras never film the screen they feed
+  const blank = f.dynPanel(tex('white'), 0, 2.15, 14.95, '-d', 5.2, 2.3, { tint: [0.5, 0.55, 0.75] });
+  blank.mesh.layers.set(1);                  // what they see in its place is a pale blank, not a hole in the wall
+  for (const [x, y, w, h] of [[0, 3.34, 5.36, 0.08], [0, 0.96, 5.36, 0.08], [-2.64, 2.15, 0.08, 2.46], [2.64, 2.15, 0.08, 2.46]]) {
+    f.panel(tex('metal'), x, y, 14.95, '-d', w, h, { emit: 0.4, tint: [1.25, 1.25, 1.3], mat: { affine: 0 } });     // its frame
+  }
+  f.light(0, 3.3, 13.4, [1, 0.93, 0.78], 0.8, 4.2);      // and a wash on whoever is speaking
 
   for (const d of [9.3, 10.7]) {
     for (let x = -2.5; x <= 2.51; x += 1) chair(f, x, d);
@@ -96,7 +97,7 @@ function av(f, sec, world, game) {
     caption(f, p.caption, -4.48, 1.75 - sizes[i][1] / 2 - 0.2, ds[i], '+x', 1.5);
     f.hit(-4.3, 1.6, ds[i], 0.5, 2.1, sizes[i][0] + 0.3, {
       label: p.caption, verb: 'VIEW',
-      onUse: () => game.ui.openImage(sec.photos, i, { onClose: goLive }),
+      onUse: () => game.ui.openImage(sec.photos, i),
     });
   });
 
@@ -113,38 +114,68 @@ function av(f, sec, world, game) {
   z.group.add(head);
   const tally = head.children.find((m) => m.material.uniforms.map.value === tex('red'));
 
-  const st = { live: false, heard: false, dim: 0 };
+  // Somebody is giving a talk to the empty chairs: up and down the stage, in front of
+  // the screen. The floor camera is on them, not on you, and follows them as they go.
+  const STAGE_Y = 0.4, STAGE_D = 14.0, REACH = 2.35;
+  const speaker = dynamicMesh((b) => {
+    b.rect(tex('figure'), V(0, 1.2, 0), V(0, 0, 1), UP, 0.96, 2.4, { emit: 1, cell: 99, mat: { affine: 0, doubleSide: true } });
+  });
+  z.group.add(speaker);
+  const st = { heard: false, dim: 0, x: -1.2, dir: 1, pause: 0, phase: 0, seen: false };
+  const stand = () => {
+    speaker.position.copy(f.P(st.x, STAGE_Y + Math.abs(Math.sin(st.phase)) * 0.03, STAGE_D));
+    if (game.player) world.face(speaker, game.player.pos);         // (the room is built before there is anybody to face)
+  };
+  stand();
+  head.rotation.y = Math.atan2(-(speaker.position.x - head.position.x), -(speaker.position.z - head.position.z));
+
   const feed = world.addFeed({
-    w: 144, h: 64, fov: 46, fps: 8,
+    w: 144, h: 64, fov: 25, fps: 8, body: true,           // if you walk into the shot, you are in it
     update: (cam) => {
-      if (!st.live || game.zone !== z.id) return false;
-      const p = game.player.pos;
-      cam.position.copy(head.position);
-      cam.lookAt(p.x, 1.25, p.z);
+      if (game.zone !== z.id) return false;
+      // it sees whatever the housing is pointed at
+      const hp = head.position, ry = head.rotation.y, range = 7.5;
+      cam.position.copy(hp);
+      cam.lookAt(hp.x - Math.sin(ry) * range, STAGE_Y + 1.28, hp.z - Math.cos(ry) * range);
       head.visible = false;                   // the camera does not film its own housing
-      // on the monitor, you are not what is standing where you are standing
-      world.feedFigure.visible = true;
-      world.feedFigure.position.set(p.x, 0, p.z);
+      world.face(speaker, cam.position);      // to the lens, the speaker is facing the lens
       return true;
     },
-    after: () => { head.visible = true; },
+    after: () => { head.visible = true; world.face(speaker, game.player.pos); },
   });
-  function goLive() {
-    if (st.live) return;
-    st.live = true;
-    screen.setMap(feed.texture);
-    game.sfx.click();
-    game.fx.glitch(0.55, 0.4);
-    say(game, z, 2.2, 'Someone is already watching.');
-  }
+
+  // the vision mixer, beside the sound desk: camera or slide, to the screen behind the stage
+  const switcher = buildSwitcher(f, game, -1.26, 6.1, [
+    { name: 'CAM', label: 'Camera', texture: feed.texture },
+    { name: 'PPT', label: 'Slide', texture: slide },
+  ], (src) => screen.setMap(src.texture));
 
   return {
-    desk,
+    desk, switcher,
     tick(dt, t, loc) {
-      const p = game.player.pos, hp = head.position;
-      head.rotation.y = turnToward(head.rotation.y, Math.atan2(-(p.x - hp.x), -(p.z - hp.z)), dt * 1.5);
-      tally.visible = t % 1.2 < 0.6;
-      if (!st.live && loc.d > 11.6) goLive();
+      // the speaker: back and forth, a pause at each end; but come up to the stage and
+      // they stop where they are, and from then on stand wherever you stand
+      const close = loc.d > 11.3;
+      const was = st.x;
+      if (close) {
+        const to = Math.max(-REACH - 0.25, Math.min(REACH + 0.25, loc.x));
+        st.x += Math.max(-2.2 * dt, Math.min(2.2 * dt, to - st.x));
+        if (!st.seen) { st.seen = true; game.fx.glitch(0.45, 0.35); game.sfx.click(); say(game, z, 1.6, MESSAGES[6]); }
+      } else if (st.pause > 0) st.pause -= dt;
+      else {
+        st.x += st.dir * 0.85 * dt;
+        if (st.x * st.dir > REACH) { st.x = st.dir * REACH; st.dir = -st.dir; st.pause = 1.2 + ((t * 0.37) % 1) * 1.6; }
+      }
+      st.phase += Math.abs(st.x - was) * 5.2;
+      if (st.x === was) st.phase = 0;
+      stand();
+
+      // the camera pans after them, a little late, as an operator would
+      const sp = speaker.position, hp = head.position;
+      const want = Math.atan2(-(sp.x - hp.x), -(sp.z - hp.z));
+      head.rotation.y += Math.max(-1.1 * dt, Math.min(1.1 * dt, (want - head.rotation.y) * Math.min(1, dt * 2.2)));
+      tally.visible = switcher.state.pgm === 0 ? true : t % 1.2 < 0.6;      // steady red while it is on program
+      switcher.tick(dt);
 
       const mixer = game.mixer;
       mixer.update(dt, desk.pos.distanceTo(game.player.eye));
@@ -155,11 +186,10 @@ function av(f, sec, world, game) {
         mixer.pin = 1.3;
         game.fx.glitch(0.8, 0.5); game.sfx.drone(2.4);
         say(game, z, 0.7, MESSAGES[12]);
-        goLive();
       }
       if (st.dim > 0) { st.dim -= dt; z.light.value = st.dim > 0 ? 0.22 : 1; }
     },
-    onLeave() { world.feedFigure.visible = false; game.mixer.leave(); z.light.value = 1; st.dim = 0; },
+    onLeave() { game.mixer.leave(); z.light.value = 1; st.dim = 0; },
   };
 }
 
@@ -553,6 +583,23 @@ function music(f, sec, world, game) {
   f.box(tex('dark'), 0, 0, 9.3, 0.9, 0.45, 0.9, { solid: true, tint: [1.3, 0.6, 0.5] });
   f.box(tex('dark'), 0, 0.45, 8.9, 0.9, 0.65, 0.16, { tint: [1.3, 0.6, 0.5] });
 
+  // ...which somebody's dog has taken, along with the headphones. A flat cut-out, like
+  // everyone else in the building, and not quite right, like everyone else in the
+  // building: 48 x 74 pixels, sixteen colours, the legs too long and the eyes too wide.
+  // It nods along while a tape is playing.
+  const DOG_W = 0.74, DOG_H = (DOG_W * 74) / 48, DOG_AT = [0, 0.45, 9.42];
+  const dog = dynamicMesh((b) => {
+    b.rect(imageTex('images/music/dog.png'), V(0, DOG_H / 2, 0), V(0, 0, 1), UP, DOG_W, DOG_H,
+      { emit: 1, cell: 99, tint: [0.96, 0.94, 0.92], mat: { affine: 0, doubleSide: true } });
+  });
+  dog.position.copy(f.P(...DOG_AT));
+  z.group.add(dog);
+  const pet = { wag: 0 };
+  f.hit(DOG_AT[0], 1.05, DOG_AT[2], 0.9, 1.2, 0.9, {
+    label: 'The dog (it cannot hear you)', verb: 'PET', range: 3,
+    onUse: () => { pet.wag = 0.9; game.sfx.click(); game.ui.setStatus('Good dog.'); },
+  });
+
   // four tape decks, one per recording
   const spots = [[-2.7, 7.3], [2.7, 7.3], [-2.7, 10.5], [2.7, 10.5]];
   const decks = sec.tracks.map((tr, i) => {
@@ -577,23 +624,68 @@ function music(f, sec, world, game) {
       label: tr.title, verb: 'PLAY',
       onUse: () => { game.music.toggle(i); sign.redraw({ color: LINK_VISITED }); },
     });
-    return { reels, led, pos: f.P(x, 1, d) };
+    return { reels, led, pos: f.P(x, 1, d), sign, title: tr.title };
   });
+
+  // The tapes are not well (see Music in audio.js). While one is going wrong, so is
+  // everything that has to do with it: the lamp, the reels, the name on the deck.
+  const NOISE = '#%&@$?/|_=+*';
+  const garble = (s, amount) => [...s].map((ch) => (ch !== ' ' && Math.random() < amount ? NOISE[Math.floor(Math.random() * NOISE.length)] : ch)).join('');
+  const st = { deck: -1, bad: false, redraw: 0, dark: 0 };
+  function settle() {
+    if (st.deck < 0) return;
+    decks[st.deck].sign.redraw({ lines: decks[st.deck].title });
+    if (game.music.playing === st.deck) game.ui.setStatus(`Now playing: ${decks[st.deck].title}`);
+    st.deck = -1;
+  }
 
   return {
     tick(dt, t) {
-      const playing = game.music.playing;
+      const m = game.music, was = m.playing;
+      const died = m.tick(dt);
+      const playing = m.playing, bad = m.amount;
       decks.forEach((dk, i) => {
         const on = playing === i;
-        dk.led.visible = on && t % 0.9 < 0.6;
-        if (on) for (const r of dk.reels) r.rotation.y -= dt * 2.6 * game.music.rate;
+        dk.led.visible = on && (bad > 0 ? Math.sin(t * 61) > 0 : t % 0.9 < 0.6);
+        if (on) for (const r of dk.reels) r.rotation.y -= dt * 2.6 * m.rate;
       });
       if (playing >= 0) {
         const dist = decks[playing].pos.distanceTo(game.player.pos);
-        game.music.setDistance(dist);
+        m.setDistance(dist);
       }
+      if (bad > 0 && playing >= 0) {
+        if (!st.bad) game.fx.glitch(0.2 + bad * 0.5, Math.min(1.2, m.fault.dur));
+        st.redraw -= dt;
+        if (st.redraw <= 0) {
+          st.redraw = 0.07; st.deck = playing;
+          const name = garble(decks[playing].title, 0.25 + bad * 0.5);
+          decks[playing].sign.redraw({ lines: name });
+          game.ui.setStatus(`Now playing: ${name}`);
+        }
+      } else if (st.deck >= 0) settle();
+      st.bad = bad > 0 && playing >= 0;
+      if (died) {
+        // the tape gives out: the lamp goes with it for a moment
+        st.dark = 0.9;
+        game.sfx.thunk(); game.sfx.static(0.5, 0.22); game.fx.glitch(0.9, 0.6);
+        decks[was].sign.redraw({ lines: decks[was].title }); st.deck = -1;
+        game.ui.setStatus('Tape error.');
+        if (m.deaths === 1) say(game, z, 1.2, MESSAGES[8]);
+      }
+      if (st.dark > 0) st.dark -= dt;
+      z.light.value = st.dark > 0 ? 0.05 : st.bad && Math.sin(t * 43) * Math.sin(t * 17) > 0.15 ? 1 - bad * 0.7 : 1;
+
+      // the dog: nodding to whatever is on; twitching when the tape does; very pleased to be patted
+      world.face(dog, game.player.pos);
+      const beat = t * Math.PI * 2 * 1.9;
+      pet.wag = Math.max(0, pet.wag - dt);
+      dog.position.y = DOG_AT[1] + (playing >= 0 && !st.bad ? Math.abs(Math.sin(beat / 2)) * 0.035 : Math.sin(t * 1.4) * 0.005);
+      dog.rotation.z = pet.wag > 0 ? Math.sin(t * 34) * 0.1 * Math.min(1, pet.wag * 3)
+        : st.bad ? (Math.random() - 0.5) * 0.3 * bad
+          : playing >= 0 ? Math.sin(beat / 2) * 0.07 : 0;
     },
-    onLeave() { game.music.tapeStop(); },
+    onLeave() { game.music.tapeStop(); settle(); st.bad = false; st.dark = 0; z.light.value = 1; },
+    pet,
   };
 }
 
@@ -744,43 +836,108 @@ function running(f, sec, world, game) {
     });
   });
 
-  const st = { time: 0, dist: 0, armed: false, cool: 3, active: false, seen: 0 };
-  // the figures are built after the rooms, so look the watcher up when it is needed
-  const watcher = () => world.watcher;
-  function hide() { watcher().visible = false; st.active = false; st.cool = 5 + Math.random() * 4; st.seen = 0; }
+  // Two things happen in here. Six seconds in, when the voice says to walk and drink
+  // some water, something is standing in the corridor holding a glass out to you: take
+  // it or do not (the block at the end of the tape remembers which). And when you turn
+  // round to go back, the far end of the corridor empties itself after you.
+  const WATER_AT = 6.0;                 // "walk and drink some water" starts at 6.25 s
+  const spiders = new Spiders(f, { x0: -1.5, x1: 1.5, h: 2.8, d1: END, count: 90 });
+  const giver = dynamicMesh((b) => {
+    b.rect(tex('figureWater'), V(0, 1.2, 0), V(0, 0, 1), UP, 1.44, 2.4, { emit: 1, cell: 99, mat: { affine: 0, doubleSide: true } });
+  });
+  giver.visible = false;
+  z.group.add(giver);
+  const watcher = () => world.watcher;  // the figures are built after the rooms
+  const st = { time: 0, dist: 0, clock: 0, offered: false, offer: 0, thanks: 0, turned: 0, cool: 0, on: 0, safe: 0, tick: 0 };
+  const glassHit = f.hit(0, 1.2, 10, 1.5, 2.4, 1.1, {
+    label: 'Water', verb: 'TAKE', range: 5.5, enabled: false, id: 'water',
+    onUse: () => {
+      // accepted. It stands there a moment longer with its hand empty, and is gone
+      game.state.water = true; game.state.save();
+      game.sfx.gulp();
+      glassHit.enabled = false; giver.visible = false; st.offer = 0;
+      const w = watcher();
+      w.position.copy(giver.position); world.face(w, game.player.pos); w.visible = true;
+      st.thanks = 2.2;
+      game.ui.setStatus('You drank the water.');
+    },
+  });
+  function offer(loc, fd) {
+    st.offered = true; st.offer = 0.001;
+    const ahead = fd < -0.3 ? -1 : 1;                       // in front of you, whichever way you are going
+    const at = f.P(loc.x > 0 ? -0.72 : 0.72, 0, Math.max(D0 + 1.2, Math.min(END - 2.4, loc.d + ahead * 3.1)));
+    giver.position.copy(at); world.face(giver, game.player.pos); giver.visible = true;
+    glassHit.c.set(at.x, 1.2, at.z); glassHit.enabled = true;
+    game.fx.glitch(0.35, 0.3); game.sfx.drone(1.8);
+    game.ui.setStatus('It is holding out a glass of water.');
+  }
+  function withdraw(quiet) {
+    if (st.offer <= 0) return;
+    st.offer = 0; giver.visible = false; glassHit.enabled = false;
+    if (!quiet) { game.fx.glitch(0.4, 0.3); game.sfx.glitch(); game.ui.setStatus(sec.meta); }
+  }
 
   return {
+    spiders,
+    onEnter() {
+      st.clock = 0;
+      if (game.sound.stingTime(sec.slug) < 1) st.offered = false;      // the voice is starting over
+    },
     tick(dt, t, loc) {
       if (loc.d > D0) {
         st.time += dt; st.dist += game.player.speed * dt;
         game.hud.run(st.time, st.dist);
       }
-      if (loc.d > END - 7) st.armed = true;
-      if (!st.armed || game.state.finale) return;
-      // on the way back, something keeps pace behind you. It only moves when you are not looking.
-      if (!st.active) {
+      st.clock += dt;
+      const pl = game.player;
+      const fd = -Math.sin(pl.yaw) * f.ad.x - Math.cos(pl.yaw) * f.ad.z;     // +1 facing the far end, -1 the way out
+
+      // the water: on the voice's cue (or on the clock, where there is no sound)
+      const heard = game.sound.stingTime(sec.slug), T = heard >= 0 ? heard : st.clock;
+      if (!st.offered && !game.state.water && T >= WATER_AT && T < WATER_AT + 3 && loc.d > D0 + 0.3 && !spiders.active) offer(loc, fd);
+      if (st.offer > 0) {
+        st.offer += dt;
+        world.face(giver, pl.pos);
+        giver.position.y = Math.sin(t * 1.7) * 0.012;
+        if (st.offer > 15 || giver.position.distanceTo(pl.pos) > 8.5) withdraw(false);    // not taken
+      }
+      if (st.thanks > 0) {
+        st.thanks -= dt;
+        world.face(watcher(), pl.pos);
+        if (st.thanks <= 0) { watcher().visible = false; game.fx.glitch(0.4, 0.3); game.ui.setStatus(sec.meta); }
+      }
+
+      // the spiders: turn your back on the far end, far enough in, and they come
+      if (!spiders.active) {
         st.cool -= dt;
-        if (st.cool <= 0 && loc.d < END - 16 && loc.d > 12 && game.lookDot(f.P(0, 1.4, END)) < 0.2) {
-          st.active = true; st.wd = Math.min(END - 2, loc.d + 15); watcher().visible = true;
+        st.turned = fd < -0.5 && loc.d > 13 && st.offer <= 0 && st.thanks <= 0 ? st.turned + dt : 0;
+        if (st.turned > 0.3 && st.cool <= 0) {
+          spiders.release(loc); st.on = 0; st.safe = 0; st.tick = 0;
+          game.sfx.skitter(1.2);
         }
         return;
       }
-      const w = watcher();
-      w.position.copy(f.P(0, 0, st.wd));
-      world.face(w, game.player.pos);
-      const looking = game.lookDot(f.P(0, 1.4, st.wd)) > 0.55;
-      const gap = st.wd - loc.d;
-      if (looking) {
-        st.seen += dt;
-        if (st.seen > 1.1) { game.fx.glitch(0.7, 0.3); game.sfx.glitch(); hide(); }
-      } else {
-        st.wd -= dt * 5.4;
-        if (Math.floor(t * 2.6) !== Math.floor((t - dt) * 2.6)) game.sfx.step(0.5, 0.7);
-        if (gap < 1.7) { hide(); st.armed = false; game.caught(); }
+      const nearest = spiders.update(dt, t, loc);
+      st.tick -= dt;
+      if (st.tick <= 0 && nearest < 15) {
+        game.sfx.skitter(Math.max(0.12, Math.min(1.3, 1.4 - nearest / 10)));
+        st.tick = 0.05 + Math.random() * 0.1;
       }
-      if (loc.d < 9 || gap < 0) hide();
+      if (spiders.mode !== 'chase') return;
+      // they will not follow you to the door. Stand there a moment and they go back.
+      st.safe = loc.d < HOLD - 0.9 ? st.safe + dt : 0;
+      if (st.safe > 1.4) { spiders.retreat(); st.cool = 6; st.turned = 0; return; }
+      // enough of them on you for long enough, and that is that
+      st.on = spiders.on > 0.3 ? st.on + dt : Math.max(0, st.on - dt * 0.6);
+      if (st.on > 0.15) game.fx.glitch(Math.min(0.42, 0.12 + st.on * 0.13), 0.25);     // enough to feel, not enough to hide them
+      if (st.on > 2.3) { spiders.hide(); st.cool = 8; st.on = 0; st.turned = 0; game.caught(); }
     },
-    onLeave() { game.hud.run(null); watcher().visible = false; st.active = false; },
+    onLeave() {
+      game.hud.run(null);
+      withdraw(true); spiders.hide();
+      if (st.thanks > 0) { st.thanks = 0; watcher().visible = false; }
+      st.turned = 0; st.cool = 0; st.on = 0;
+    },
   };
 }
 

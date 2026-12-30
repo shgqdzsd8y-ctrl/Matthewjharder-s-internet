@@ -147,6 +147,13 @@ export class Sound {
     return buf.duration;
   }
 
+  /** Seconds into a page's sting, or -1 when it is not the one playing. */
+  stingTime(slug) {
+    const l = this.live;
+    if (!l || l.slug !== slug || !this.ctx) return -1;
+    return l.src.buffer.duration - (l.end - this.ctx.currentTime);
+  }
+
   /** Leaving a page cuts its sting off, as navigating away did on the original site. */
   stopSting(secs = 0.4) {
     const l = this.live;
@@ -307,6 +314,61 @@ export class Sound {
     this.burst(0.45, 0.07 * vol, 'highpass', 3800, 0.7);
   }
 
+  /** Many small feet: a handful of dry ticks, very short and very high. */
+  skitter(vol = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, n = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) {
+      const at = t + Math.random() * 0.09;
+      const src = this.noise(0.014);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3400 + Math.random() * 3600; f.Q.value = 3;
+      src.connect(f); f.connect(this.env(0.11 * vol, 0.001, 0.013, at)); src.start(at); src.stop(at + 0.016);
+    }
+  }
+
+  /** Somebody drinking: three swallows. */
+  gulp() {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    for (let i = 0; i < 3; i++) {
+      const t = c.currentTime + 0.05 + i * 0.34;
+      const o = c.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(210, t);
+      o.frequency.exponentialRampToValueAtTime(470 - i * 40, t + 0.075);
+      o.frequency.exponentialRampToValueAtTime(170, t + 0.17);
+      o.connect(this.env(0.26, 0.02, 0.18, t)); o.start(t); o.stop(t + 0.2);
+    }
+  }
+
+  /** Something throwing itself at bars. */
+  rattle(vol = 1) {
+    if (!this.ctx) return;
+    this.osc('sine', 84, 0.55 * vol, 0.004, 0.32, 40);
+    this.burst(0.34, 0.2 * vol, 'bandpass', 2500, 6);
+    this.burst(0.22, 0.13 * vol, 'bandpass', 4200, 8);
+  }
+
+  /** A barred gate rolling back along its track, and stopping. */
+  roll(dur = 1.6) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const src = this.noise(dur);
+    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 240;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.12);
+    g.gain.setValueAtTime(0.5, t + dur - 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.fx); src.start(t); src.stop(t + dur);
+    for (let k = 0; k < dur / 0.11; k++) {            // the wheels over the joints in the track
+      const at = t + 0.1 + k * 0.11;
+      const tick = this.noise(0.02);
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 5;
+      tick.connect(bp); bp.connect(this.env(0.1, 0.002, 0.03, at)); tick.start(at); tick.stop(at + 0.03);
+    }
+    setTimeout(() => this.thunk(), dur * 1000);
+  }
+
   /** A low swell under something you should not be looking at. */
   drone(dur = 2) {
     if (!this.ctx) return;
@@ -337,13 +399,34 @@ export class Sound {
   }
 }
 
-/** The four recordings in the listening room. One at a time, as on the music page. */
+// How a recording goes wrong while it plays (seconds of listening).
+const FIRST_FAULT = 7;        // clean until about here
+const COLLAPSE = 44;          // by here it has got so bad that the tape gives up
+const DEATH = 3.4;            // how long giving up takes
+
+const lerp = (a, b, u) => a + (b - a) * u;
+function stair(steps) {
+  const n = 1024, a = new Float32Array(n);
+  for (let k = 0; k < n; k++) a[k] = Math.round(((k / (n - 1)) * 2 - 1) * steps) / steps;
+  return a;
+}
+
+/**
+ * The four recordings in the listening room. One at a time, as on the music page —
+ * but these copies are not well. Each plays clean for a few seconds, then starts to
+ * skip, sag, stutter and break up, a little worse every time, until it gives out.
+ */
 export class Music {
   constructor(sound, tracks, onChange) {
     this.sound = sound; this.tracks = tracks; this.onChange = onChange;
     this.els = []; this.gains = [];
     this.playing = -1;
     this.rate = 1;
+    this.heard = 0;          // seconds of this play-through
+    this.next = FIRST_FAULT; // when the next fault is due, on that clock
+    this.fault = null;       // the one in progress: { kinds, t, dur }
+    this.amount = 0;         // 0..1: how wrong it is going right now, for the room to show
+    this.deaths = 0;         // times a tape has given out
   }
 
   el(i) {
@@ -353,20 +436,45 @@ export class Music {
       a.src = this.tracks[i].src;
       a.addEventListener('ended', () => { if (this.playing === i) this.stop(); });
       this.els[i] = a;
-      this.gains[i] = this.sound.route(a, AUDIO.musicGain);
+      const g = (this.gains[i] = this.sound.route(a, AUDIO.musicGain));
+      if (!g.fake) { g.disconnect(); g.connect(this.chain()); }
     }
     return this.els[i];
   }
 
+  /** What every deck plays through: a crusher, a filter, and a short loop that can be closed on itself. */
+  chain() {
+    if (this.fxIn) return this.fxIn;
+    const c = this.sound.ctx;
+    const boost = c.createGain(); boost.gain.value = 1 / AUDIO.musicGain;      // crush it at full scale...
+    this.crusher = c.createWaveShaper();
+    const cut = c.createGain(); cut.gain.value = AUDIO.musicGain;              // ...then back to its own level
+    this.tone = c.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 20000;
+    this.dry = c.createGain();
+    this.send = c.createGain();
+    this.loop = c.createDelay(1); this.loop.delayTime.value = 0.12;
+    this.again = c.createGain(); this.again.gain.value = 0;
+    this.wet = c.createGain(); this.wet.gain.value = 0;
+    boost.connect(this.crusher); this.crusher.connect(cut); cut.connect(this.tone);
+    this.tone.connect(this.dry); this.dry.connect(this.sound.mix);
+    this.tone.connect(this.send); this.send.connect(this.loop);
+    this.loop.connect(this.again); this.again.connect(this.loop);
+    this.loop.connect(this.wet); this.wet.connect(this.sound.mix);
+    this.fxIn = boost;
+    return boost;
+  }
+
   toggle(i) {
     if (this.playing === i) { this.stop(); return; }
-    if (this.playing >= 0) this.els[this.playing].pause();
+    if (this.playing >= 0) { this.clearFault(); this.els[this.playing].pause(); }
     clearInterval(this.bend);
     const a = this.el(i);
-    a.playbackRate = 1; this.rate = 1;
+    a.preservesPitch = false; a.webkitPreservesPitch = false; a.mozPreservesPitch = false;   // it sags like tape
+    a.playbackRate = 1; a.muted = false; this.rate = 1;
     const p = a.play();
     if (p && p.catch) p.catch(() => {});
     this.playing = i;
+    this.heard = 0; this.next = FIRST_FAULT + Math.random() * 2;
     this.sound.setDuck(true);
     this.sound.click();
     this.onChange?.(i);
@@ -374,6 +482,7 @@ export class Music {
 
   stop() {
     if (this.playing < 0) return;
+    this.clearFault();
     this.els[this.playing].pause();
     this.playing = -1; this.rate = 1;
     this.sound.setDuck(false);
@@ -391,13 +500,117 @@ export class Music {
   /** Walk out mid-song and the tape winds down behind you. */
   tapeStop() {
     if (this.playing < 0) return;
+    this.clearFault();
     const a = this.els[this.playing];
-    a.preservesPitch = false; a.webkitPreservesPitch = false; a.mozPreservesPitch = false;
     clearInterval(this.bend);
     this.bend = setInterval(() => {
       this.rate -= 0.045;
       if (this.rate <= 0.3) { clearInterval(this.bend); this.stop(); a.playbackRate = 1; return; }
       try { a.playbackRate = this.rate; } catch (e) { clearInterval(this.bend); this.stop(); }
     }, 60);
+  }
+
+  // ── going wrong ─────────────────────────────────────────────
+  /** Every frame the listener is in the room. Returns true on the frame a tape gives out. */
+  tick(dt) {
+    if (this.playing < 0) { this.amount = 0; return false; }
+    const a = this.els[this.playing];
+    if (a.paused) return false;                      // still loading: the clock has not started
+    this.heard += dt;
+    const f = this.fault;
+    if (f) {
+      f.t += dt;
+      this.during(f, a, dt);
+      if (f.t >= f.dur) {
+        const died = f.kinds.includes('death');
+        this.clearFault();
+        if (died) { this.deaths++; this.stop(); try { a.playbackRate = 1; } catch (e) { /* gone */ } return true; }
+      }
+      return false;
+    }
+    this.amount = 0;
+    if (this.heard >= COLLAPSE) { this.begin(['death'], DEATH, a); return false; }
+    if (this.heard < this.next) return false;
+    // a fault: longer, and oftener, the longer it has been playing
+    const u = Math.min(1, this.heard / COLLAPSE);
+    const kinds = ['stutter', 'stutter', 'skip', 'skip', 'dive', 'dive', 'crush', 'gate', 'drown', 'rush'];
+    const pick = () => kinds[Math.floor(Math.random() * kinds.length)];
+    const set = [pick()];
+    if (Math.random() < u * 0.8) { const k = pick(); if (!set.includes(k)) set.push(k); }
+    this.begin(set, lerp(0.35, 1.5, u) * (0.6 + Math.random() * 0.8), a);
+    this.next = this.heard + this.fault.dur + lerp(6, 1.2, u) * (0.7 + Math.random() * 0.6);
+    return false;
+  }
+
+  begin(kinds, dur, a) {
+    const bus = !!this.fxIn && !this.gains[this.playing].fake;
+    const c = this.sound.ctx, t = c ? c.currentTime : 0;
+    const f = (this.fault = { kinds, t: 0, dur, bus, flip: 0 });
+    this.amount = kinds.includes('death') ? 1 : 0.35 + 0.5 * Math.min(1, this.heard / COLLAPSE);
+    for (const k of kinds) {
+      if (k === 'stutter' || k === 'death') {
+        f.len = k === 'death' ? 0.17 : 0.05 + Math.random() * 0.13;
+        if (bus) {
+          this.loop.delayTime.cancelScheduledValues(t); this.loop.delayTime.setValueAtTime(f.len, t);
+          this.send.gain.setValueAtTime(0, t); this.again.gain.setValueAtTime(1, t);
+          this.wet.gain.setValueAtTime(1, t); this.dry.gain.setValueAtTime(0, t);
+          if (k === 'death') {
+            // the loop closes up on itself until it is one note, and then that goes too
+            this.loop.delayTime.linearRampToValueAtTime(0.011, t + dur * 0.86);
+            this.wet.gain.setValueAtTime(1, t + dur * 0.8); this.wet.gain.linearRampToValueAtTime(0, t + dur);
+          }
+        }
+      }
+      if ((k === 'crush' || k === 'death') && bus) this.crusher.curve = stair(k === 'death' ? 3 : 3 + Math.floor(Math.random() * 5));
+      if (k === 'gate' && bus) {
+        const hz = 9 + Math.random() * 10;
+        for (let n = 0; n < dur * hz; n++) {
+          this.dry.gain.setValueAtTime(0, t + n / hz); this.dry.gain.setValueAtTime(1, t + (n + 0.5) / hz);
+        }
+      }
+      if (k === 'drown' && bus) this.tone.frequency.setTargetAtTime(320, t, 0.04);
+      if (k === 'skip') { try { a.currentTime = Math.max(0, a.currentTime - (0.4 + Math.random() * 2.2)); } catch (e) { /* not seekable */ } }
+      if (k === 'rush') f.to = 1.45 + Math.random() * 0.3;
+      if (k === 'dive') f.to = 0.45 + Math.random() * 0.2;
+      if (k === 'death') f.to = 0.4;
+    }
+  }
+
+  /** The parts of a fault that are driven frame by frame. */
+  during(f, a, dt) {
+    const u = Math.min(1, f.t / f.dur);
+    if (f.to != null) {
+      // the motor: a dive sags all the way down, a rush is just suddenly fast
+      this.rate = f.to > 1 ? f.to : lerp(1, f.to, Math.min(1, u * 1.4));
+      try { a.playbackRate = this.rate; } catch (e) { /* out of range here */ }
+    }
+    if (!f.bus) {
+      // no bus to work in: all there is to do is cut the sound in and out
+      const chop = f.kinds.some((k) => k === 'stutter' || k === 'gate' || k === 'crush' || k === 'death');
+      f.flip += dt;
+      if (chop && f.flip > 0.045) { f.flip = 0; a.muted = !a.muted; }
+    }
+    if (f.kinds.includes('stutter') || f.kinds.includes('death')) this.rate = Math.sin(f.t * 60) > 0 ? 0.6 : -0.9;   // the reels twitch
+  }
+
+  /** Put everything back the way a healthy tape has it. */
+  clearFault() {
+    const f = this.fault;
+    this.fault = null; this.amount = 0;
+    if (!f) return;
+    if (this.fxIn) {
+      const t = this.sound.ctx.currentTime;
+      for (const p of [this.dry.gain, this.send.gain, this.again.gain, this.wet.gain, this.loop.delayTime, this.tone.frequency]) p.cancelScheduledValues(t);
+      this.dry.gain.setValueAtTime(1, t); this.send.gain.setValueAtTime(1, t);
+      this.again.gain.setValueAtTime(0, t); this.wet.gain.setValueAtTime(0, t);
+      this.tone.frequency.setTargetAtTime(20000, t, 0.03);
+      try { this.crusher.curve = null; } catch (e) { this.crusher.curve = stair(4096); }
+    }
+    this.rate = 1;
+    if (this.playing >= 0) {
+      const a = this.els[this.playing];
+      a.muted = false;
+      try { a.playbackRate = 1; } catch (e) { /* gone */ }
+    }
   }
 }

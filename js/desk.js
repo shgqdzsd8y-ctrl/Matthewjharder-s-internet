@@ -6,7 +6,7 @@ import { UP } from './build.js';
 import { tex, canvas, toTexture, UI_FONT } from './textures.js';
 import { CHANNELS, UNKNOWN, SPEAKER, MAIN } from './mixer.js';
 
-const WIDTH = 2.2, LEN = 0.9;          // the panel, in metres: across, and up the slope
+const WIDTH = 2.2, LEN = 1.04;         // the panel, in metres: across, and up the slope
 const RAKE = (36 * Math.PI) / 180;
 const PX = 256;                         // texture pixels per metre
 const STRIP = 0.2, FIRST = -1.05;       // channel strips start here and are this wide
@@ -14,6 +14,10 @@ const MAIN_X = [FIRST + STRIP * MAIN + 0.02, FIRST + STRIP * MAIN + 0.32];
 // distances up the slope from the edge nearest the operator
 const TAPE = [0.03, 0.1], SLOT = [0.165, 0.565], MUTE = [0.615, 0.695], METER = [0.725, 0.875];
 const SEGS = 8;
+// one more row above the meters: a single button on the speaker's strip, and the tape that says what it is
+const FX = [0.905, 1.02];
+const FX_X = [FIRST + STRIP * SPEAKER + 0.012, FIRST + STRIP * (SPEAKER + 1) - 0.012];
+const FX_TAPE = [FIRST + STRIP * 5 + 0.04, FX_X[0] - 0.018];
 const HAND = '"Segoe Print", "Bradley Hand", "Marker Felt", "Comic Sans MS", cursive';
 
 const name = (i) => (i === MAIN ? 'MAIN' : CHANNELS[i].label || 'CH 8');
@@ -99,6 +103,18 @@ export function buildDesk(f, game, x, d) {
       }
       if (i < MAIN) { g.fillStyle = '#6d717a'; g.font = `9px ${UI_FONT}`; g.fillText(String(i + 1), px - 20, Y(MUTE[1]) - 5); }
     }
+    // the effect: its button, and a longer strip of tape in the same hand
+    const bx = X(FX_X[0]), by = Y(FX[1]), bw = X(FX_X[1]) - bx, bh = Y(FX[0]) - by;
+    g.fillStyle = '#3a3d44'; g.fillRect(bx, by, bw, bh);
+    g.fillStyle = '#2b1233'; g.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+    g.fillStyle = '#a57cb8'; g.font = `bold 10px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('DELAY', bx + bw / 2, by + bh / 2 + 1);
+    const tx = X(FX_TAPE[0]), tw = X(FX_TAPE[1]) - tx;
+    g.fillStyle = '#e9e3cf'; g.fillRect(tx, by + 2, tw, bh - 4);
+    g.fillStyle = '#b9b29b'; g.fillRect(tx, by + bh - 3, tw, 1);
+    g.fillStyle = '#1b2f7a'; g.font = `bold 13px ${HAND}`;
+    g.fillText('SURPRISE PING', tx + tw / 2, by + bh / 2 - 6, tw - 8);
+    g.fillText('PONG DELAY →', tx + tw / 2, by + bh / 2 + 8, tw - 8);
     baseTex.needsUpdate = true;
   }
 
@@ -118,6 +134,12 @@ export function buildDesk(f, game, x, d) {
         g.fillStyle = '#300'; g.font = `bold 10px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('MUTE', px, (Y(MUTE[0]) + Y(MUTE[1])) / 2 + 1);
       }
+    }
+    if (mixer.pong) {
+      const bx = X(FX_X[0]), by = Y(FX[1]), bw = X(FX_X[1]) - bx, bh = Y(FX[0]) - by;
+      g.fillStyle = '#ff48ee'; g.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+      g.fillStyle = '#2a0030'; g.font = `bold 10px ${UI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('DELAY', bx + bw / 2, by + bh / 2 + 1);
     }
     g.fillStyle = '#35e04a'; g.fillRect(W - 9, 6, 4, 4);         // power
     glowTex.needsUpdate = true;
@@ -158,10 +180,16 @@ export function buildDesk(f, game, x, d) {
       onUse() { this.label = `${name(i)} ${mixer.toggleMute(i) ? 'unmute' : 'mute'}`; game.sfx.click(); },
     });
   }
+  const pong = {
+    label: 'SURPRISE PING PONG DELAY', verb: 'PRESS',
+    onUse() { mixer.togglePong(); game.sfx.click(); },
+  };
   f.hit(x, y0 + rise / 2, d0 + run / 2, WIDTH, rise + 0.2, run + 0.12, {
     range: 3, label: 'FOH', verb: 'USE',
     probe(ray) {
       if (!land(ray, at)) return null;
+      // the effect's button, and the tape beside it for anyone with a thumb instead of a pointer
+      if (at.v >= FX[0] - 0.015 && at.v <= FX[1] + 0.012) return at.x >= FX_TAPE[0] && at.x <= FX_X[1] + 0.012 ? pong : null;
       let i = -1;
       if (at.x >= MAIN_X[0] && at.x <= MAIN_X[1]) i = MAIN;
       else if (at.x >= FIRST && at.x < FIRST + STRIP * MAIN) i = Math.floor((at.x - FIRST) / STRIP);
@@ -183,6 +211,8 @@ export function buildDesk(f, game, x, d) {
       return origin.clone().addScaledVector(right, centre(i)).addScaledVector(up, sv);
     },
     MUTE_V: (MUTE[0] + MUTE[1]) / 2,
+    /** World position of the middle of the delay button. */
+    fx() { return origin.clone().addScaledVector(right, (FX_X[0] + FX_X[1]) / 2).addScaledVector(up, (FX[0] + FX[1]) / 2); },
     tick(dt) {
       if (mixer.version !== drawn) { drawn = mixer.version; drawBase(); lit[0] = -1; }
       acc += dt;
