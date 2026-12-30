@@ -57,7 +57,9 @@ Opening `index.html` straight from disk will not work, because browsers refuse E
 
 ## Deploy it
 
-Point Cloudflare Pages (or any static host) at the repository root. No build command, output directory `/`.
+Any static host works: serve the repository root, with no build command.
+
+For Cloudflare Workers the repository carries its own settings. `wrangler.jsonc` serves the root as static assets under the Worker named `matthewjharder-s-internet2` (the name has to match the Worker's name in the dashboard), and `.assetsignore` keeps this README, the git folder and the settings file out of what is served. Connect the Worker to this repository under Settings → Builds, with the deploy command left as `npx wrangler deploy`, and set the branch it builds to whichever one holds the game.
 
 ## Controls
 
