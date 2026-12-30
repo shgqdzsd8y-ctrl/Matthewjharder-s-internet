@@ -24,6 +24,7 @@ export const SECTIONS = [
     meta: 'CATEGORY :: MOTION — INDEX_02',
     site: { url: 'https://matthewjharder.com/', host: 'matthewjharder.com',
             linkText: 'Open matthewjharder.com in a new tab', frameTitle: 'Matthew J Harder — embedded site preview' },
+    reel: { src: 'media/videography/reel.mp4' },      // loops on the screen; 4:3
   },
   {
     index: 2, slug: 'photography', label: 'Photography', wheelLabel: 'Photo',
@@ -131,6 +132,7 @@ export const AUDIO = {
   stingGain: 0.234,
   musicGain: 0.3,
   finalVideoVolume: 0.2,
+  reelGain: 0.18,            // the film in the Videography room, level with the music room
   clipGain: 0.03,            // the running page's videos
   exitVideoGain: 0.005,
   sting: (slug) => `media/page-audio/${slug}.wav`,

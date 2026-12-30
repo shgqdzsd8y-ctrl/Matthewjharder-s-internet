@@ -3,8 +3,10 @@
 // and returns { tick, onEnter, onLeave } for whatever happens in there.
 import { dynamicMesh, V, UP } from './build.js';
 import { tex, textTex, windowTex, imageTex, LINK_BLUE, LINK_VISITED, VHS_FONT, MONO_FONT } from './textures.js';
-import { MESSAGES } from './data.js';
+import { MESSAGES, AUDIO } from './data.js';
 import { buildDesk } from './desk.js';
+import { Flock } from './geese.js';
+import { Reel } from './reel.js';
 
 const DOOR_H = 2.6;
 const D0 = 5;
@@ -173,13 +175,19 @@ function videography(f, sec, world, game) {
   f.light(0, 2.0, 12.5, [0.75, 0.82, 1], 1.0, 7.5);
   f.light(0, 1.6, 8.2, [1, 0.9, 0.7], 0.35, 3);
 
-  // projection screen: snow, and the link
+  // projection screen: the reel, on a loop; snow until it is running
   f.panel(tex('white'), 0, 1.85, 13.975, '-d', 4.5, 2.7, { emit: 0.12, tint: [0.3, 0.3, 0.3] });
-  f.panel(world.staticTex.texture, 0, 1.85, 13.95, '-d', 4.2, 2.4, { ...SIGN, tint: [0.5, 0.5, 0.56] });
-  linkSign(f, game, sec.site.url, ['Open matthewjharder.com', 'in a new tab'], 0, 1.85, 13.93, '-d', 3.2, 0.95,
-    { w: 384, h: 114, size: 32, bg: '#05050f' });
-  f.hit(0, 1.85, 13.7, 4.4, 2.6, 0.6, {
-    label: sec.site.linkText, verb: 'OPEN', url: sec.site.url, range: 5.5, onUse: () => game.ui.openSite(sec),
+  const snow = f.dynPanel(world.staticTex.texture, 0, 1.85, 13.95, '-d', 4.2, 2.4, { tint: [0.5, 0.5, 0.56] });
+  const picture = f.dynPanel(tex('black'), 0, 1.85, 13.94, '-d', 3.2, 2.4, { tint: [0.95, 0.95, 1] });
+  picture.visible = false;
+  const reel = (world.reel = new Reel(game, sec.reel.src, AUDIO.reelGain));
+
+  // where the rest of the films are: a card on the wall beside the screen
+  f.panel(tex('white'), -2.98, 1.5, 13.985, '-d', 1.18, 0.74, { emit: 0.1, tint: [0.4, 0.4, 0.45] });
+  linkSign(f, game, sec.site.url, ['Open', 'matthewjharder.com', 'in a new tab'], -2.98, 1.5, 13.97, '-d', 1.08, 0.64,
+    { w: 256, h: 152, size: 27, bg: '#05050f' });
+  f.hit(-2.98, 1.5, 13.75, 1.3, 0.9, 0.6, {
+    label: sec.site.linkText, verb: 'OPEN', url: sec.site.url, range: 6.5, onUse: () => game.ui.openSite(sec),
   });
 
   // projector
@@ -201,13 +209,30 @@ function videography(f, sec, world, game) {
   return {
     tick(dt, t, loc) {
       z.light.value = 0.86 + 0.14 * Math.sin(t * 23) * Math.sin(t * 7.1);
+      // the reel runs for as long as you are in the room, and is heard only between the seats and the screen
+      reel.play();
+      const showing = reel.showing;
+      if (showing !== picture.visible) {
+        if (showing) picture.setMap(reel.texture);
+        picture.visible = showing; snow.visible = !showing;
+      }
+      const heard = Math.max(0, Math.min(1, (loc.d - 10.5) / 0.3));
+      reel.hear(heard);
+      const duck = heard > 0.5 || game.music.playing >= 0;
+      if (game.sound.duck !== duck) game.sound.setDuck(duck);
       if (st.phase === 0 && loc.d > 8.8 && loc.d < 10.5 && game.lookDot(f.P(1.25, 1.4, 13.9)) > 0.75) {
         st.phase = 1; shadow.visible = true; game.sfx.drone(1.6);
       } else if (st.phase === 1 && loc.d > 11.3) {
         st.phase = 2; shadow.visible = false; game.fx.glitch(0.8, 0.35); game.sfx.glitch();
       }
     },
-    onLeave() { z.light.value = 1; if (st.phase === 1) { st.phase = 2; shadow.visible = false; } },
+    onLeave() {
+      z.light.value = 1;
+      if (st.phase === 1) { st.phase = 2; shadow.visible = false; }
+      reel.pause();
+      picture.visible = false; snow.visible = true;
+      game.sound.setDuck(game.music.playing >= 0);
+    },
   };
 }
 
@@ -260,23 +285,47 @@ function photography(f, sec, world, game) {
   f.box(tex('metal'), 2.95, 0.85, 7.8, 0.08, 1.0, 0.08, { cell: 99 });
   f.box(tex('dark'), 2.95, 1.55, 7.45, 0.34, 0.3, 0.4, { cell: 99, tint: [2, 2, 2] });
 
-  // One more print develops in the last tray after the flash: a picture taken of you.
-  const st = { phase: 0, arm: false };
+  // The sitter from the second print, and the one who was always going to take your picture.
+  // You look at the prints; you turn to go; he is in your face, and behind him it has a camera up.
+  const MAN_W = 0.805, MAN_H = 1.947;
+  const cutout = imageTex('images/photography/photo-02-figure.png');
+  const flat = (map, w, h, layer, y = h / 2) => {
+    const g = dynamicMesh((b) => {
+      b.rect(map, V(0, y, 0), V(0, 0, 1), UP, w, h, { emit: 1, cell: 99, mat: { affine: 0, doubleSide: true } });
+    });
+    g.children[0].layers.set(layer);
+    g.visible = false;
+    z.group.add(g);
+    return g;
+  };
+  const man = flat(cutout, MAN_W, MAN_H, 2);            // seen by you
+  man.children[0].material.depthTest = false;           // nothing in the room gets between you
+  man.children[0].renderOrder = 5;
+  const manInPrint = flat(cutout, MAN_W, MAN_H, 1);     // seen by the lens
+  const taker = flat(tex('figureCamera'), 0.96, 2.4, 0);
+  const burst = flat(tex('white'), 0.42, 0.42, 0, 0);
+  const LENS = 2.07;                                    // how high it holds the camera
+
+  const st = { phase: 0, dwell: 0, t: 0, arm: false, flashed: false };
   const shot = world.addFeed({
-    w: 96, h: 96, fov: 48, fps: 1000, body: true,
+    w: 96, h: 96, fov: 40, fps: 1000, body: true,
     update: (cam) => {
       if (!st.arm) return false;
       st.arm = false;
-      const p = game.player.pos;
-      cam.position.copy(f.P(xs[3], 1.45, WALL - 0.2));
-      cam.lookAt(p.x, 1.45, p.z);
-      // whoever was standing just behind you
-      const back = V(p.x - cam.position.x, 0, p.z - cam.position.z).normalize();
-      world.feedFigure.visible = true;
-      world.feedFigure.position.set(p.x + back.x * 0.9, 0, p.z + back.z * 0.9);
-      game.later(0.05, () => { world.feedFigure.visible = false; });
+      const p = game.player.pos, c = taker.position;
+      const away = V(p.x - c.x, 0, p.z - c.z), range = Math.max(0.8, away.length());
+      away.normalize();
+      cam.position.set(c.x + away.x * 0.3, LENS, c.z + away.z * 0.3);
+      cam.fov = Math.min(70, (2 * Math.atan(1.2 / range) * 180) / Math.PI);
+      cam.updateProjectionMatrix();
+      cam.lookAt(p.x, 1.3, p.z);
+      // in the picture he is not in front of you
+      manInPrint.visible = true;
+      manInPrint.position.set(p.x + away.x * 0.45 - away.z * 0.3, 0, p.z + away.z * 0.45 + away.x * 0.3);    // at your shoulder
+      world.face(manInPrint, cam.position);
       return true;
     },
+    after: () => { manInPrint.visible = false; },
   });
   const print = f.dynPanel(shot.texture, -3.0, 0.985, 9.6, '+y', 0.54, 0.54, { up: '-x', tint: [2.6, 2.2, 2.2] });   // the right way up from the bench
   print.mesh.layers.set(2);
@@ -287,15 +336,59 @@ function photography(f, sec, world, game) {
   });
   const printHit = world.hits[world.hits.length - 1];
 
+  /** Somewhere behind him for it to stand: in view past his shoulder, clear of the furniture. */
+  const stand = (loc, fx, fd) => {
+    let best = null;
+    for (const [dist, lat] of [[4.6, 2.1], [4.6, -2.1], [3.5, 1.6], [3.5, -1.6], [2.6, 1.25], [2.6, -1.25]]) {
+      let x = Math.max(-2.9, Math.min(2.9, loc.x + fx * dist - fd * lat));
+      const d = Math.max(5.7, Math.min(12.2, loc.d + fd * dist + fx * lat));
+      if (x < -2.2 && d > 6.9 && d < 10.3) x = -2.2;          // the wet bench
+      if (x > 2.2 && d > 6.6 && d < 8.2) x = 2.2;             // the enlarger
+      const vx = x - loc.x, vd = d - loc.d, range = Math.hypot(vx, vd) || 1;
+      const off = Math.acos(Math.max(-1, Math.min(1, (vx * fx + vd * fd) / range)));
+      const score = Math.abs(off - 0.42) + (range < 2.2 ? 1 : 0) + (off > 0.66 || off < 0.24 ? 1 : 0);
+      if (!best || score < best.score) best = { x, d, score };
+    }
+    return best;
+  };
+  const clear = () => { man.visible = taker.visible = burst.visible = false; };
+
   return {
     tick(dt, t, loc) {
-      if (st.phase === 0 && loc.d > 10.4 && loc.x > 1.0) {
-        st.phase = 1; st.arm = true;
+      const pl = game.player;
+      const fwd = V(-Math.sin(pl.yaw), 0, -Math.cos(pl.yaw));
+      const fx = fwd.dot(f.ax), fd = fwd.dot(f.ad);          // fd: +1 looking at the prints, -1 at the way out
+      if (st.phase === 0) {
+        if (loc.d > 9.4) st.dwell += dt;
+        if (st.dwell > 1.6 && (fd < -0.45 || loc.d < 8.2)) {
+          st.phase = 1; st.t = 0;
+          const at = stand(loc, fx, fd), c = f.P(at.x, 0, at.d);
+          taker.position.set(c.x, 0, c.z); taker.visible = true;
+          man.visible = true;
+          game.sfx.stinger(); game.fx.glitch(0.9, 0.35);
+        }
+      }
+      if (st.phase !== 1) return;
+      st.t += dt;
+      // he stays in front of you however you turn, and comes in
+      const near = 1.02 + 0.8 * Math.max(0, 1 - st.t / 0.16) ** 2;       // close enough to count his fingers
+      const shake = st.t < 0.5 ? Math.sin(t * 61) * 0.012 : 0;
+      man.position.set(pl.pos.x + fwd.x * near - fwd.z * shake, 0, pl.pos.z + fwd.z * near + fwd.x * shake);
+      world.face(man, pl.pos);
+      world.face(taker, pl.pos);
+      const aim = V(pl.pos.x - taker.position.x, 0, pl.pos.z - taker.position.z).normalize();
+      burst.position.set(taker.position.x + aim.x * 0.25, LENS + 0.12, taker.position.z + aim.z * 0.25);
+      world.face(burst, pl.pos);
+      burst.visible = st.t > 0.82 && st.t < 0.98;
+      if (!st.flashed && st.t > 0.88) {
+        st.flashed = true; st.arm = true;
         game.fx.flash(); game.sfx.shutter();
-        game.later(0.3, () => { print.visible = true; printHit.enabled = true; });
+        game.later(0.35, () => { print.visible = true; printHit.enabled = true; });
         say(game, z, 2.6, 'They can see your screen.');
       }
+      if (st.t > 1.0) { st.phase = 2; clear(); }
     },
+    onLeave() { if (st.phase === 1) { st.phase = 2; clear(); } },
   };
 }
 
@@ -408,10 +501,20 @@ function derDanische(f, sec, world, game) {
   chair(f, 0, 14.3, [0.6, 0.6, 0.6]);
   f.block(0, 14.3, 0.6, 0.6);
 
+  // and geese, wall to wall. One has the chair, one has the television.
+  const flock = new Flock(f, {
+    areas: [{ x0: -1.5, x1: 1.5, d0: D0 + 0.3, d1: 12 }, { x0: -2.5, x1: 2.5, d0: 12, d1: 17 }],
+    door: { d: 12, x0: -0.75, x1: 0.75 },
+    blocks: [{ x: 0, d: 16.3, sx: 1.1, sd: 0.8 }, { x: 0, d: 14.3, sx: 0.6, sd: 0.6 }],
+    perches: [{ x: 0.02, y: 0.46, d: 14.37, yaw: -Math.PI / 2 }, { x: 0.05, y: 1.28, d: 16.3, yaw: Math.PI / 2 }],
+  });
+
   const st = { logged: false };
   return {
+    flock,
     tick(dt, t, loc) {
       z.light.value = 0.62 + 0.38 * Math.sin(t * 2.4);    // the beacon
+      flock.update(dt, t, loc, game);
       if (!st.logged && loc.d > 12.4) {
         st.logged = true;
         game.sfx.buzz();
@@ -419,7 +522,7 @@ function derDanische(f, sec, world, game) {
         say(game, z, 1.8, MESSAGES[5]);
       }
     },
-    onLeave() { z.light.value = 1; },
+    onLeave() { z.light.value = 1; game.player.wade = 0; },
   };
 }
 

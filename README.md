@@ -14,6 +14,12 @@ You have a body, though you only ever see it in the Writing room's mirror and in
 
 Coming back from the fourth room, the dark figure takes the far side of the wheel and keeps it: where you are at twelve o'clock it is at six, at three it is at nine. The wheel sits exactly on that line, so where it would hide the figure, the figure leans out past the rim just far enough to keep its eyes on you. It stays until you leave the hub.
 
+The Videography room's screen runs a film on a loop (`media/videography/reel.mp4`) for as long as you are in the room. You hear it only between the seats and the screen. The link to matthewjharder.com is a card on the wall to the left of the screen.
+
+In the darkroom, look at the prints and then turn to leave: the sitter from the second print is standing in front of you with his hands up, and behind him the dark figure has a camera raised. The flash goes off, they are gone, and the picture it took of you develops in the last tray.
+
+Der Danische is full of geese, wall to wall, about a hundred and eighty of them. They give way only as far as they must, so you wade: walking speed drops to under a third. They close up again behind you, every head follows you, and they go quiet if you stand still.
+
 ## Run it
 
 It is a static site with no build step. Serve the repository root with anything:
@@ -53,6 +59,8 @@ js/main.js          game loop and the director (wheel, doors, alerts, ending)
 js/world.js         the hub, the wheel, doors and corridors
 js/rooms.js         one builder per section
 js/jail.js          the ending: the cell block, the guest, the tape that drives it
+js/geese.js         the flock in Der Danische: one goose drawn many times, and how they behave
+js/reel.js          the looping film on the Videography room's screen
 js/body.js          the player's own figure, seen only in the mirror and in the darkroom print
 js/desk.js          the mixing desk as an object: panel, meters, what a click lands on
 js/mixer.js         the mixing desk as sound: channels, faders, the loop
@@ -68,7 +76,15 @@ js/vendor/          three.js r170 (MIT)
 fonts/              VT323 (SIL OFL 1.1)
 images/ media/      the site's own photos, audio and video; `images/thumbs` and
                     `images/web` are downsized copies made for the game;
-                    `images/ending/guest.png` is cut from `media/final.mp4`
+                    `images/ending/guest.png` is cut from `media/final.mp4`;
+                    `images/photography/photo-02-figure.png` is cut from `photo-02.jpg`
+```
+
+To replace the looping film, put a new file at `media/videography/reel.mp4` (or change `reel.src` in `js/data.js`). The one there is a 4:3, 480×360, 30 fps copy of the original, about 6 MB; Cloudflare Pages refuses files over 25 MB. This makes one from a 16:9 file with a 4:3 picture in the middle:
+
+```sh
+ffmpeg -i in.mp4 -vf "crop=ih*4/3:ih,scale=480:360,fps=30" -c:v libx264 -profile:v main -crf 25 \
+  -maxrate 1400k -bufsize 2800k -c:a aac -b:a 112k -movflags +faststart media/videography/reel.mp4
 ```
 
 To change what a room says or links to, edit `js/data.js`. To change what a room looks like, edit its builder in `js/rooms.js`.

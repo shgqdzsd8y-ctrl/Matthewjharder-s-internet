@@ -32,6 +32,7 @@ export class Player {
     this.suppressClick = false;
     this.grabId = null;              // pointer currently holding something that drags
     this.yawKick = 0;
+    this.wade = 0;             // 0 = free, towards 1 = hardly moving
     this.stickEl = document.getElementById('stick');
     this.knobEl = document.getElementById('stick-knob');
     this.bind();
@@ -191,7 +192,7 @@ export class Player {
     const run = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || Math.hypot(this.stick.x, this.stick.y) > 0.92;
     const len = Math.hypot(f, s);
     if (len > 1) { f /= len; s /= len; }
-    const max = run ? RUN : WALK;
+    const max = (run ? RUN : WALK) * (1 - this.wade);       // slower through a crowd (of geese)
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
     const wx = (-sin * f + cos * s) * max, wz = (-cos * f - sin * s) * max;
     const a = Math.min(1, dt * 10);

@@ -255,6 +255,26 @@ Object.assign(GEN, {
     g.fillStyle = '#e8e4d0'; g.fillRect(13, 8, 2, 2); g.fillRect(18, 8, 2, 2); // eyes
     return toTexture(c, false);
   },
+  // the same figure with a camera up to its face, looking over the top of it
+  figureCamera: () => {
+    const c = canvas(32, 80); const g = c.getContext('2d');
+    g.fillStyle = g.strokeStyle = '#050506';
+    g.beginPath(); g.ellipse(16, 9, 5, 7, 0, 0, 7); g.fill();                 // head
+    g.fillRect(13, 14, 6, 5);                                                 // neck
+    g.beginPath(); g.moveTo(6, 20); g.lineTo(26, 20); g.lineTo(23, 56); g.lineTo(9, 56); g.fill(); // torso
+    g.fillRect(10, 54, 5, 26); g.fillRect(17, 54, 5, 26);                     // legs
+    g.lineWidth = 3.6; g.lineJoin = 'round';
+    for (const s of [-1, 1]) {                                                // elbows out, hands at the camera
+      g.beginPath(); g.moveTo(16 + s * 9, 22); g.lineTo(16 + s * 13.5, 31); g.lineTo(16 + s * 6, 12); g.stroke();
+    }
+    g.fillStyle = '#1b1b20'; g.fillRect(10, 8, 12, 8);                        // the camera
+    g.fillStyle = '#34343e'; g.fillRect(14, 6, 4, 2);                         // its flash
+    g.fillStyle = '#41414d'; g.beginPath(); g.arc(16, 12, 3.2, 0, 7); g.fill();
+    g.fillStyle = '#08080a'; g.beginPath(); g.arc(16, 12, 2.2, 0, 7); g.fill();
+    g.fillStyle = '#9aa0b4'; g.fillRect(15, 11, 1, 1);                        // a glint in the lens
+    g.fillStyle = '#e8e4d0'; g.fillRect(13, 3, 2, 2); g.fillRect(18, 3, 2, 2); // eyes
+    return toTexture(c, false);
+  },
   reel: () => {
     const c = canvas(32, 32); const g = c.getContext('2d');
     g.fillStyle = '#b9b9bd'; g.beginPath(); g.arc(16, 16, 15, 0, 7); g.fill();
@@ -303,6 +323,19 @@ Object.assign(GEN, {
     g.putImageData(img, 0, 0);
     return toTexture(c, false);
   },
+  // a goose, four patches: feathers | wing, bill and legs | the side of the head
+  goose: () => make(32, 32, 211, (g, r, w, h) => {
+    noise(g, w, h, r, [226, 222, 208], 7);
+    g.fillStyle = 'rgba(120,112,100,0.5)';
+    for (let i = 0; i < 9; i++) g.fillRect((r() * 14) | 0, (r() * 15) | 0, 2, 1);        // a few feather edges
+    g.fillStyle = '#bdb8a8'; g.fillRect(16, 0, 16, 16);                                   // wing
+    g.fillStyle = '#8f8a7c';
+    for (let y = 3; y < 16; y += 4) g.fillRect(16, y, 16, 1);
+    g.fillStyle = '#d9781c'; g.fillRect(0, 16, 16, 16);                                   // bill, legs
+    g.fillStyle = '#a85410'; g.fillRect(0, 28, 16, 4);
+    g.fillStyle = '#060606'; g.fillRect(22, 21, 4, 4);                                    // the eye
+    g.fillStyle = '#d8d8d0'; g.fillRect(23, 21, 1, 1);
+  }),
   pointer: () => {
     const c = canvas(32, 32); const g = c.getContext('2d');
     g.fillStyle = '#cc2200'; g.strokeStyle = '#5c1000'; g.lineWidth = 2;

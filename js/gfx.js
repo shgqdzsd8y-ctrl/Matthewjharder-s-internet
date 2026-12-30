@@ -38,7 +38,15 @@ varying vec3 vUvA;
 varying vec2 vUvP;
 varying float vFog;
 void main() {
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vec4 local = vec4(position, 1.0);
+  vec3 base = aCol;
+#ifdef USE_INSTANCING
+  local = instanceMatrix * local;          // one of many copies (the geese)
+#endif
+#ifdef USE_INSTANCING_COLOR
+  base *= instanceColor;                   // ...each lit by where it is standing
+#endif
+  vec4 mv = modelViewMatrix * local;
   vec4 p = projectionMatrix * mv;
   // snap to the low-res pixel grid: the PS1 had no sub-pixel precision
   if (p.w > 0.0 && uJitter > 0.0) {
@@ -53,7 +61,7 @@ void main() {
   vec3 dir = mv.xyz / max(dist, 0.0001);
   float cone = smoothstep(0.78, 0.96, -dir.z);
   float att = 1.0 / (1.0 + 0.03 * dist * dist);
-  vec3 lit = aCol * uLight + uFlashCol * (uFlash * cone * att * 1.5);
+  vec3 lit = base * uLight + uFlashCol * (uFlash * cone * att * 1.5);
   vCol = mix(lit, aCol, aEmit);
   float fog = clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
   vFog = fog * mix(1.0, 0.5, aEmit);

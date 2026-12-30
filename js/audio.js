@@ -273,6 +273,33 @@ export class Sound {
     this.osc('sine', 4200, 0.05, 0.3, 1.4, 5200);      // the flash recharging
   }
 
+  /** One goose. A reedy note that cracks upward, through two nasal resonances. */
+  honk(vol = 1, pitch = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx;
+    const voice = (t, dur, f0, peak) => {
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f0 * 0.8, t);
+      o.frequency.linearRampToValueAtTime(f0 * 1.2, t + dur * 0.35);
+      o.frequency.linearRampToValueAtTime(f0 * 0.96, t + dur);
+      const g = this.env(peak, 0.012, dur, t);
+      for (const [fr, q] of [[1050, 5], [2350, 7]]) {
+        const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fr * pitch; f.Q.value = q;
+        o.connect(f); f.connect(g);
+      }
+      o.start(t); o.stop(t + dur + 0.02);
+    };
+    const t = c.currentTime, f0 = (340 + Math.random() * 80) * pitch, dur = 0.15 + Math.random() * 0.12;
+    if (Math.random() < 0.35) { voice(t, 0.07, f0 * 0.8, vol * 0.5); voice(t + 0.09, dur, f0, vol); }     // ha-RONK
+    else voice(t, dur, f0, vol);
+  }
+
+  /** ...and what one does when it has had enough of you. */
+  hiss(vol = 1) {
+    if (!this.ctx) return;
+    this.burst(0.45, 0.07 * vol, 'highpass', 3800, 0.7);
+  }
+
   /** A low swell under something you should not be looking at. */
   drone(dur = 2) {
     if (!this.ctx) return;

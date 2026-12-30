@@ -145,7 +145,9 @@ class Game {
 
   /** The ending's tape starts on its own, which phones only allow once a tap has started it. */
   unlockTape() {
-    if (this.state.opened >= SECTIONS.length - 1 && this.sound.ctx) this.world.jail.unlock();
+    if (!this.sound.ctx) return;
+    if (this.state.opened >= 1) this.world.reel.unlock();          // the Videography room's film, the same way
+    if (this.state.opened >= SECTIONS.length - 1) this.world.jail.unlock();
   }
 
   // ── input ───────────────────────────────────────────────────
@@ -446,6 +448,7 @@ class Game {
   changeZone(z) {
     const prev = this.zone;
     this.zone = z;
+    this.player.wade = 0;
     if (typeof prev === 'number') {
       this.world.rooms[prev].onLeave?.();
       this.inRoom = false;
