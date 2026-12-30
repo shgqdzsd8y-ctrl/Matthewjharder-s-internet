@@ -28,6 +28,7 @@ export class UI {
     this.statusEl = document.getElementById('status-text');
     this.progressEl = document.getElementById('status-progress');
     this.promptEl = document.getElementById('prompt');
+    this.captionEl = document.getElementById('caption');
     this.cardEl = document.getElementById('osd-card');
     this.stack = [];
     this.bindMenus();
@@ -49,12 +50,36 @@ export class UI {
   }
   setProgress(n) { this.progressEl.textContent = `${n}/${SECTIONS.length} completed`; }
 
-  setPrompt(text, visited = false) {
+  /** What is under the dot: a link's name, underlined; anything else with what a click does to it. */
+  setPrompt(text, visited = false, verb = '') {
     if (!text) { this.promptEl.classList.remove('is-on'); return; }
-    if (this.promptEl.textContent !== text) this.promptEl.textContent = text;
+    const key = `${verb}|${text}`;
+    if (this.promptKey !== key) {
+      this.promptKey = key;
+      this.promptEl.replaceChildren(...(verb ? [el('b', { text: verb }), ' '] : []), el('u', { text }));
+    }
     this.promptEl.classList.add('is-on');
     this.promptEl.classList.toggle('is-visited', visited);
   }
+
+  /**
+   * A line for the player, burned into the picture where it cannot be missed. `hint` is a
+   * second, smaller line saying what to do about it. `hold` is seconds on screen; 0 keeps
+   * it up until it is replaced or taken down with caption(null).
+   */
+  caption(text, { hint = '', hold = 4.5 } = {}) {
+    clearTimeout(this.captionTimer);
+    this.captionKey = text || null;
+    if (!text) { this.captionEl.classList.remove('is-on'); return; }
+    this.captionEl.firstElementChild.textContent = text;
+    this.captionEl.lastElementChild.textContent = hint;
+    this.captionEl.classList.add('is-on');
+    if (hold > 0) this.captionTimer = setTimeout(() => this.caption(null), hold * 1000);
+  }
+  /** Take a caption down, but only if it is still the one that was put up. */
+  uncaption(text) { if (this.captionKey === text) this.caption(null); }
+  /** Something the game has to say: on the picture, and in the status bar as well. */
+  note(text, opts) { this.setStatus(text); this.caption(text, opts); }
 
   /** Section title burned into the tape for a few seconds. */
   card(sec) {

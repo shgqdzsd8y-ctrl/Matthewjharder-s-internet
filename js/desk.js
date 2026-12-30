@@ -182,7 +182,10 @@ export function buildDesk(f, game, x, d) {
   }
   const pong = {
     label: 'SURPRISE PING PONG DELAY', verb: 'PRESS',
-    onUse() { mixer.togglePong(); game.sfx.click(); },
+    onUse() {
+      game.sfx.click();
+      game.ui.caption(mixer.togglePong() ? 'Surprise ping pong delay: ON.' : 'Surprise ping pong delay: off.', { hold: 2.5 });
+    },
   };
   f.hit(x, y0 + rise / 2, d0 + run / 2, WIDTH, rise + 0.2, run + 0.12, {
     range: 3, label: 'FOH', verb: 'USE',

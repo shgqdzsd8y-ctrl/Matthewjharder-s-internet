@@ -10,6 +10,8 @@ import { Flock } from './geese.js';
 import { Robots } from './robots.js';
 import { Spiders, HOLD } from './spiders.js';
 import { Reel } from './reel.js';
+import { buildPiano } from './piano.js';
+import { buildTypewriter } from './typewriter.js';
 
 const DOOR_H = 2.6;
 const D0 = 5;
@@ -597,8 +599,11 @@ function music(f, sec, world, game) {
   const pet = { wag: 0 };
   f.hit(DOG_AT[0], 1.05, DOG_AT[2], 0.9, 1.2, 0.9, {
     label: 'The dog (it cannot hear you)', verb: 'PET', range: 3,
-    onUse: () => { pet.wag = 0.9; game.sfx.click(); game.ui.setStatus('Good dog.'); },
+    onUse: () => { pet.wag = 0.9; game.sfx.click(); game.ui.note('Good dog.', { hold: 2.5 }); },
   });
+
+  // against the left wall, between the decks: a toy piano, one octave (piano.js)
+  const piano = buildPiano(f, game, -3.62, 8.9, '+x');
 
   // four tape decks, one per recording
   const spots = [[-2.7, 7.3], [2.7, 7.3], [-2.7, 10.5], [2.7, 10.5]];
@@ -669,11 +674,13 @@ function music(f, sec, world, game) {
         st.dark = 0.9;
         game.sfx.thunk(); game.sfx.static(0.5, 0.22); game.fx.glitch(0.9, 0.6);
         decks[was].sign.redraw({ lines: decks[was].title }); st.deck = -1;
-        game.ui.setStatus('Tape error.');
-        if (m.deaths === 1) say(game, z, 1.2, MESSAGES[8]);
+        game.ui.note('Tape error.', { hint: 'Press play to start it again.', hold: 5 });
+        if (m.deaths === 1) say(game, z, 3.4, MESSAGES[8]);
       }
       if (st.dark > 0) st.dark -= dt;
       z.light.value = st.dark > 0 ? 0.05 : st.bad && Math.sin(t * 43) * Math.sin(t * 17) > 0.15 ? 1 - bad * 0.7 : 1;
+
+      piano.tick(dt);
 
       // the dog: nodding to whatever is on; twitching when the tape does; very pleased to be patted
       world.face(dog, game.player.pos);
@@ -685,7 +692,7 @@ function music(f, sec, world, game) {
           : playing >= 0 ? Math.sin(beat / 2) * 0.07 : 0;
     },
     onLeave() { game.music.tapeStop(); settle(); st.bad = false; st.dark = 0; z.light.value = 1; },
-    pet,
+    pet, piano,
   };
 }
 
@@ -711,6 +718,11 @@ function writing(f, sec, world, game) {
   f.box(tex('dark'), 0, 0, 7.3, 0.85, 0.45, 0.85, { solid: true, tint: red });
   f.box(tex('dark'), 0, 0.45, 6.95, 0.85, 0.75, 0.16, { tint: red });
   for (const sx of [-1, 1]) f.box(tex('dark'), sx * 0.48, 0.45, 7.35, 0.12, 0.22, 0.7, { tint: red, cell: 99 });
+
+  // a writing desk against the left wall, and on it the typewriter (typewriter.js)
+  f.box(tex('wood'), -2.08, 0, 6.2, 0.74, 0.76, 1.1, { solid: true, tint: [0.8, 0.62, 0.5] });
+  f.light(-1.7, 1.5, 6.2, [1, 0.85, 0.6], 0.42, 2.4);
+  const typewriter = buildTypewriter(f, game, -1.98, 0.76, 6.2, '+x');
 
   // the black mirror
   const MX = 0, MY = 1.5, MD = 9.96;
@@ -782,7 +794,9 @@ function writing(f, sec, world, game) {
   f.hit(1.7, 1.3, 9.2, 1.6, 1.6, 1.4, { label: sec.paper.title, verb: 'READ', range: 3.4, onUse: openPaper });
 
   return {
+    typewriter,
     tick(dt, t) {
+      typewriter.tick(dt);
       if (st.done) return;
       const near = game.player.eye.distanceTo(mirrorPos) < 3.4 && game.lookDot(mirrorPos) > 0.8;
       st.gaze = near ? st.gaze + dt : Math.max(0, st.gaze - dt * 0.5);
@@ -848,7 +862,8 @@ function running(f, sec, world, game) {
   giver.visible = false;
   z.group.add(giver);
   const watcher = () => world.watcher;  // the figures are built after the rooms
-  const st = { time: 0, dist: 0, clock: 0, offered: false, offer: 0, thanks: 0, turned: 0, cool: 0, on: 0, safe: 0, tick: 0 };
+  const st = { time: 0, dist: 0, clock: 0, offered: false, offer: 0, thanks: 0, turned: 0, cool: 0, on: 0, safe: 0, tick: 0, told: false };
+  const OFFER = 'It is holding out a glass of water.';
   const glassHit = f.hit(0, 1.2, 10, 1.5, 2.4, 1.1, {
     label: 'Water', verb: 'TAKE', range: 5.5, enabled: false, id: 'water',
     onUse: () => {
@@ -859,7 +874,7 @@ function running(f, sec, world, game) {
       const w = watcher();
       w.position.copy(giver.position); world.face(w, game.player.pos); w.visible = true;
       st.thanks = 2.2;
-      game.ui.setStatus('You drank the water.');
+      game.ui.note('You drank the water.', { hold: 4 });
     },
   });
   function offer(loc, fd) {
@@ -869,18 +884,20 @@ function running(f, sec, world, game) {
     giver.position.copy(at); world.face(giver, game.player.pos); giver.visible = true;
     glassHit.c.set(at.x, 1.2, at.z); glassHit.enabled = true;
     game.fx.glitch(0.35, 0.3); game.sfx.drone(1.8);
-    game.ui.setStatus('It is holding out a glass of water.');
+    // said on the picture, and left there for as long as the glass is held out
+    game.ui.note(OFFER, { hint: `${game.tap} the glass to take it, or walk on.`, hold: 0 });
   }
   function withdraw(quiet) {
     if (st.offer <= 0) return;
     st.offer = 0; giver.visible = false; glassHit.enabled = false;
+    game.ui.uncaption(OFFER);
     if (!quiet) { game.fx.glitch(0.4, 0.3); game.sfx.glitch(); game.ui.setStatus(sec.meta); }
   }
 
   return {
     spiders,
     onEnter() {
-      st.clock = 0;
+      st.clock = 0; st.told = false;
       if (game.sound.stingTime(sec.slug) < 1) st.offered = false;      // the voice is starting over
     },
     tick(dt, t, loc) {
@@ -914,6 +931,10 @@ function running(f, sec, world, game) {
         if (st.turned > 0.3 && st.cool <= 0) {
           spiders.release(loc); st.on = 0; st.safe = 0; st.tick = 0;
           game.sfx.skitter(1.2);
+          if (!st.told) {      // once a visit: what they are, and what to do about it
+            st.told = true;
+            game.ui.caption('Something is coming up the corridor behind you.', { hint: game.player.touchMode ? 'Run: push the stick all the way.' : 'Run: hold Shift.', hold: 6 });
+          }
         }
         return;
       }

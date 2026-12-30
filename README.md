@@ -11,9 +11,11 @@ There are two endings, and the Running room decides which. When the voice there 
 - **You did not take it:** the cell is where it ends, as above.
 - **You took it:** the same figure is in the cell opposite yours. Once the joke on the note has had time to land (a few seconds after you have opened it, or about half a minute after the tape if you never do), it shakes its bars down, walks to your gate, unlocks it and stands aside. The prompt reads "Sometimes it pays to accept the hospitality of shadows." The door under the EXIT sign at the end of the block leads back to the wheel, and you are not put back in the cell again.
 
+Whatever the game has to tell you is written large on the picture, as a caption near the bottom, with a smaller yellow line under it when there is something to do about it ("It is holding out a glass of water." / "Tap the glass to take it, or walk on."). The status bar still gets the same words, but it is small, and a phone on its side does not show it at all. The label under the centre dot says what a tap would do ("TAKE Water", "PLAY Frost"); a link's label is its name alone, underlined.
+
 The front-of-house desk in the AV room works: nine channels and a main fader. Drag a fader cap (or tap its slot) and tap `MUTE`. Six channels are a small synthesized loop, `ROOM` is the room's own sound, and channel 8 is not labelled.
 
-The ninth channel, `SPEAKER`, is the lectern microphone. Any time its fader is up, a synthesized voice gives the same short address about corporate synergy from the top, and round again, until the fader comes down (`media/mixer/speaker.mp3`). Above that strip is the desk's one effect, a button taped `SURPRISE PING PONG DELAY`: it throws the speaker's channel, and nothing else, from the left of the room to the right and back.
+The ninth channel, `SPEAKER`, is the lectern microphone, and its fader is the one that has been left up: a few seconds after you walk in, a synthesized voice starts on a short address about corporate synergy, and goes round again for as long as the fader is up (`media/mixer/speaker.mp3`). Pull it down to stop it; push it up and it starts from the top. Above that strip is the desk's one effect, a button taped `SURPRISE PING PONG DELAY`: it throws the speaker's channel, and nothing else, from the left of the room to the right and back.
 
 The speaker is on the stage: the dark figure, pacing from one side to the other. The camera on the tripod follows it, not you. Walk up to the stage and it stops and faces you.
 
@@ -32,6 +34,10 @@ In the darkroom, look at the prints and then turn to leave: the sitter from the 
 The Running room is a long corridor. Go far enough in and turn round, and dozens of small spiders come out of the far end after you, over the floor, the walls and the ceiling. They are a little slower than a run and a little faster than a walk. Reach the door end and they go back; stand among them for a couple of seconds and you are put back at the wheel.
 
 In the Music room the tapes do not stay clean. A few seconds into a track it starts to stutter, skip, sag in pitch, crush and drown in its own echo, more often and for longer the more you listen, and after about three quarters of a minute of play the tape gives out and the lights go with it. Pressing play again starts it clean. Somebody's dog has the listening chair and the headphones: a flat cut-out of 48 × 74 pixels in sixteen colours, legs too long, eyes open all the way round the iris. It nods to whatever is playing.
+
+Against the left wall of the Music room is a toy piano: one octave, C to C, eight white keys and five black, every one a few cents out. Tap a key to play it, or hold and slide along them. Leave it alone and turn your back, and now and then it plays a few notes by itself.
+
+On a desk by the door of the Writing room is a typewriter: an open-framed black office machine of about 1910, with round glass keys and gold lining. Every tap is one keystroke, with the bell near the end of the line and the carriage thrown back after it. Whichever key you press, it types what it was going to type; the page is too small to read from where you stand, so the line is captioned as it goes.
 
 Der Danische is full of geese, wall to wall, about a hundred and eighty of them. They give way only as far as they must, so you wade: walking speed drops to under a third. They close up again behind you, every head follows you, and they go quiet if you stand still.
 
@@ -61,6 +67,8 @@ Point Cloudflare Pages (or any static host) at the repository root. No build com
 | Look | mouse — click the view to capture it, `Esc` releases | right thumb |
 | Click a link | click, or `E` | tap it |
 | Move a fader | hold the cap and move | hold the cap and drag |
+| Piano | click a key, or hold and slide | tap a key, or hold and slide |
+| Typewriter | click it, once a keystroke | tap it, once a keystroke |
 | Back to the wheel | `Q`, or the "get me outta here" link | the "get me outta here" link |
 | Flashlight / sound | `F` / `M` | View menu |
 
@@ -83,6 +91,8 @@ js/robots.js        the robots at the terminals in the Apps room, and how their 
 js/spiders.js       the spiders in the Running room
 js/lowpoly.js       what those three are modelled with: quads, boxes, limbs, instancing
 js/switcher.js      the AV room's video switcher and the slide it puts on the screen
+js/piano.js         the toy piano in the Music room
+js/typewriter.js    the typewriter in the Writing room, and what it types
 js/reel.js          the looping film on the Videography room's screen
 js/body.js          the player's own figure, seen only in the mirror and in the darkroom print
 js/desk.js          the mixing desk as an object: panel, meters, what a click lands on
@@ -92,7 +102,7 @@ js/gfx.js           PS1 material (vertex snap, affine warp) and the VHS pass
 js/textures.js      procedural textures and text signs drawn on canvas
 js/player.js        movement, collision, mouse / keyboard / touch
 js/audio.js         Web Audio bus, beds, stings, synthesized effects, the music tapes and their faults
-js/ui.js            the Win98 windows that hold the real links
+js/ui.js            the Win98 windows that hold the real links; captions, prompts and alerts
 js/state.js         session progress (sessionStorage), including whether the water was taken
 js/net.js           start-up check for sandboxed hosts
 js/vendor/          three.js r170 (MIT)

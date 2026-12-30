@@ -341,6 +341,66 @@ export class Sound {
   }
 
   /** Something throwing itself at bars. */
+  /**
+   * One key of a toy piano. The note is a struck metal rod, not a string: a plain tone
+   * with a glassy ring on top that is gone at once, and the knock of the key under it.
+   */
+  toy(freq, vol = 1) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const part = (mul, peak, dur) => {
+      const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = freq * mul;
+      o.connect(this.env(peak * vol, 0.003, dur, t)); o.start(t); o.stop(t + dur + 0.02);
+    };
+    part(1, 0.4, 1.3);
+    part(2, 0.09, 0.55);
+    part(5.4, 0.07, 0.17);
+    part(8.93, 0.03, 0.07);
+    this.burst(0.03, 0.11 * vol, 'bandpass', 1500, 1.5);     // the hammer
+    this.osc('sine', 170, 0.09 * vol, 0.002, 0.05, 90);      // the key reaching the bottom
+  }
+
+  /** A typewriter key: the lever's rattle, the slug hitting the paper, the frame taking it. */
+  typeKey(space = false) {
+    if (!this.ctx) return;
+    const v = 0.85 + Math.random() * 0.3;
+    if (space) {                                              // the space bar: wood on felt, nothing strikes
+      this.burst(0.05, 0.22 * v, 'lowpass', 750, 0.8);
+      this.osc('sine', 115, 0.2 * v, 0.003, 0.07, 62);
+      return;
+    }
+    this.burst(0.024, 0.5 * v, 'bandpass', 2300 + Math.random() * 900, 0.9);
+    this.burst(0.06, 0.15 * v, 'highpass', 4300, 0.7);
+    this.osc('sine', 150 + Math.random() * 30, 0.3 * v, 0.002, 0.06, 72);
+  }
+
+  /** The margin bell. */
+  typeBell() {
+    if (!this.ctx) return;
+    this.osc('sine', 2093, 0.2, 0.002, 1.3);
+    this.osc('sine', 2093 * 2.76, 0.06, 0.002, 0.5);
+    this.osc('sine', 2093 * 5.4, 0.025, 0.002, 0.18);
+  }
+
+  /** The carriage thrown back: the ratchet running under it, then the stop at the margin. */
+  typeReturn() {
+    if (!this.ctx) return;
+    const c = this.ctx, t0 = c.currentTime, N = 15, GAP = 0.026;
+    for (let i = 0; i < N; i++) {
+      const t = t0 + i * GAP * (1 - i * 0.012);                // it gathers speed
+      const src = this.noise(0.014);
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1700 + i * 110; f.Q.value = 1.4;
+      src.connect(f); f.connect(this.env(0.2, 0.002, 0.014, t)); src.start(t); src.stop(t + 0.016);
+    }
+    const t = t0 + N * GAP * 0.86;
+    const o = c.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.12);
+    o.connect(this.env(0.42, 0.004, 0.13, t)); o.start(t); o.stop(t + 0.15);
+    const th = this.noise(0.08);
+    const lf = c.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 520;
+    th.connect(lf); lf.connect(this.env(0.3, 0.004, 0.08, t)); th.start(t); th.stop(t + 0.09);
+  }
+
   rattle(vol = 1) {
     if (!this.ctx) return;
     this.osc('sine', 84, 0.55 * vol, 0.004, 0.32, 40);

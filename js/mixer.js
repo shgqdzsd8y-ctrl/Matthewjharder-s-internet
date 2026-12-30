@@ -1,7 +1,8 @@
 // mixer.js — the front-of-house desk in the AV room, as something you can play.
 // Nine channels and a main fader. Six channels are a small synthesized loop, one is
 // the room's own bed (the site's safecracker-hall recording), one has no label, and
-// the last is the speaker's microphone: whoever it is has not stopped talking.
+// the last is the speaker's microphone: whoever it is has not stopped talking, and that
+// fader is the one somebody left up.
 // There is one effect, on one button, for that one channel: SURPRISE PING PONG DELAY.
 // Everything goes through the same bus as the rest of the building's sound.
 
@@ -26,6 +27,7 @@ const STEPS = 32;                     // two bars
 const OUT = 0.25;                     // the desk's level in the building's mix
 const UNITY = 0.75;                   // fader position of 0 dB, as on a real desk
 const PONG = 0.31, PONG_BACK = 0.74;  // the ping pong delay: seconds a side, and how much of each bounce comes back
+const SETTLE = 3.2;                   // seconds in the room before the speaker starts: the room's own line comes first
 
 /** Fader position (0..1) to gain: silent at the bottom, unity three quarters up. */
 export const faderGain = (v) => (v <= 0.005 ? 0 : (v / UNITY) ** 2);
@@ -218,7 +220,10 @@ export class Engine {
 export class Mixer {
   constructor(sound) {
     this.sound = sound;
-    this.levels = CHANNELS.map((c, i) => (i === ROOM ? UNITY : 0)).concat(0.8);   // the channel faders, then the main
+    // the channel faders, then the main: the room and the speaker are up, the band is down
+    this.levels = CHANNELS.map((c, i) => (i === ROOM || i === SPEAKER ? UNITY : 0)).concat(0.8);
+    this.age = 0;                                     // seconds since walking in
+    this.touched = false;                             // a hand has been on the desk this visit
     this.mutes = new Array(MAIN + 1).fill(false);
     this.meters = new Float32Array(MAIN + 1);         // 0..1, what the LED columns show
     this.present = false;
@@ -255,12 +260,12 @@ export class Mixer {
   setLevel(i, v) {
     v = Math.max(0, Math.min(1, v));
     if (Math.abs(v - this.levels[i]) < 0.004) return;
-    this.levels[i] = v; this.version++;
+    this.levels[i] = v; this.version++; this.touched = true;
     this.apply();
   }
 
   toggleMute(i) {
-    this.mutes[i] = !this.mutes[i]; this.version++;
+    this.mutes[i] = !this.mutes[i]; this.version++; this.touched = true;
     this.apply();
     return this.mutes[i];
   }
@@ -289,9 +294,10 @@ export class Mixer {
     if (!this.build()) return;
     const e = this.engine, ctx = this.sound.ctx;
     if (!this.present) {
-      this.present = true;
+      this.present = true; this.age = 0; this.touched = false;
       this.apply();
     }
+    this.age += dt;
     const near = Math.max(0.3, 1 / (1 + (dist / 6) ** 2));
     if (Math.abs(near - (this.near || 0)) > 0.01) {
       this.near = near;
@@ -300,7 +306,8 @@ export class Mixer {
     if (this.playing) {
       e.schedule(ctx.currentTime + 0.2);
       if (this.gain(UNKNOWN) > 0) e.startVoice(); else e.stopVoice();
-      if (this.gain(SPEAKER) > 0) e.startSpeech(); else e.stopSpeech();
+      if (this.gain(SPEAKER) > 0 && (this.touched || this.age > SETTLE)) e.startSpeech();
+      else if (this.gain(SPEAKER) === 0) e.stopSpeech();
     } else { e.stopVoice(); e.stopSpeech(); }
     this.unknownTime = this.gain(UNKNOWN) > 0.2 && this.gain(MAIN) > 0 ? this.unknownTime + dt : 0;
     this.readMeters(dt);

@@ -53,7 +53,8 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.08, 90);
     this.camera.layers.enable(2);          // screens that in-world cameras must not film
     this.music = new Music(this.sound, SECTIONS[5].tracks, (i) => {
-      this.ui.setStatus(i >= 0 ? `Now playing: ${SECTIONS[5].tracks[i].title}` : SECTIONS[5].meta);
+      if (i >= 0) this.ui.note(`Now playing: ${SECTIONS[5].tracks[i].title}`, { hold: 3 });
+      else this.ui.setStatus(SECTIONS[5].meta);
     });
     this.mixer = new Mixer(this.sound);
     this.world = new World(this.scene, this);
@@ -140,8 +141,14 @@ class Game {
     if (!this.state.complete || this.state.finale) this.sound.setBed('hub', 2.5, 2.6);
     this.fxs.static = 1; this.fxs.staticRate = 0.9;
     this.ui.setStatus(!this.jailed ? 'Ready.' : this.state.finale ? FINALE.text : '…');
+    if (this.zone === 'hub' && this.state.opened === 0) {
+      this.later(2.2, () => { if (this.zone === 'hub' && !this.spin && this.state.opened === 0) this.ui.caption('Spin the wheel.', { hint: `${this.tap} SPIN.`, hold: 7 }); });
+    }
     this.unlockTape();
   }
+
+  /** The word for it on this device, for the hints under a caption. */
+  get tap() { return this.player.touchMode ? 'Tap' : 'Click'; }
 
   /** The ending's tape starts on its own, which phones only allow once a tap has started it. */
   unlockTape() {
@@ -328,6 +335,7 @@ class Game {
     this.spin = { from: cur, to: cur + (REDUCED_MOTION ? 0 : 5 * TAU) + delta, t: 0, dur, target };
     if (!REDUCED_MOTION) this.sound.spinTicks(dur * 1000);
     this.ui.setStatus('Calculating…');
+    this.ui.caption(null);
     this.world.wheelFace.draw(-1);
     this.app.classList.add('spinning');
     setTimeout(() => this.app.classList.remove('spinning'), 220);
@@ -344,6 +352,7 @@ class Game {
     this.world.wheelFace.draw(sp.target);
     this.world.setReadout('▶ ' + sec.label.toUpperCase());
     this.ui.setStatus(sec.label);
+    this.ui.caption(`${sec.label}.`, { hint: 'A door has opened.', hold: 5 });
     this.state.opened = sp.target + 1;
     this.state.save();
     // the same short beat the old site held before sending you through
@@ -463,6 +472,7 @@ class Game {
   changeZone(z) {
     const prev = this.zone;
     this.zone = z;
+    this.ui.caption(null);                  // whatever was being said was said about the place you just left
     this.player.wade = 0;
     if (typeof prev === 'number') {
       this.world.rooms[prev].onLeave?.();
@@ -696,17 +706,20 @@ class Game {
     const p = this.player;
     const centre = p.locked || p.touchMode || !p.cursor.inside;
     const hit = this.picker.pick(centre ? 0 : p.cursor.x, centre ? 0 : p.cursor.y, this.zone);
-    if (hit === this.hot && (!hit || hit.label === this.hotLabel)) return;
+    const key = hit ? (hit.quiet ? '\u0000' : '') + hit.label : null;
+    if (hit === this.hot && key === this.hotLabel) return;
     this.hot = hit;
-    this.hotLabel = hit ? hit.label : null;
+    this.hotLabel = key;
     this.stage.classList.toggle('is-link', !!hit);
     if (!hit) {
       this.ui.setPrompt(null);
       this.ui.setHoverStatus(null);
       return;
     }
-    this.ui.setPrompt(hit.label, hit.url ? this.state.isLinkVisited(hit.url) : false);
-    let shown = `${hit.verb}: ${hit.label}`;
+    const verb = hit.verb === 'CLICK' && p.touchMode ? 'TAP' : hit.verb;      // nobody clicks a phone
+    // a thing being played or typed on keeps its label out of the way
+    this.ui.setPrompt(hit.quiet ? null : hit.label, hit.url ? this.state.isLinkVisited(hit.url) : false, hit.url ? '' : verb);
+    let shown = `${verb}: ${hit.label}`;
     if (hit.url) { try { shown = new URL(hit.url, location.href).href; } catch (e) { shown = hit.url; } }
     this.ui.setHoverStatus(shown);
   }

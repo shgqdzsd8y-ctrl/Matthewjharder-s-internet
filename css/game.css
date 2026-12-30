@@ -31,7 +31,7 @@ html, body {
   width: 100%; height: 100%;
   background: var(--h-bg);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 14px;
   color: var(--w-black);
   overflow: hidden;
   overscroll-behavior: none;
@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; }
   position: relative; z-index: 40;
 }
 .menu { position: relative; }
-.menu-item { background: none; border: 0; padding: 3px 10px; font-size: 13px; cursor: pointer; }
+.menu-item { background: none; border: 0; padding: 3px 10px; font-size: 14px; cursor: pointer; }
 .menu-item:hover, .menu-item[aria-expanded="true"] { background: var(--w-title-start); color: #fff; }
 .menu-list {
   position: absolute; top: 100%; left: 0; min-width: 190px;
@@ -106,7 +106,7 @@ button { font: inherit; color: inherit; }
 .status-segment {
   border: 1px solid;
   border-color: var(--w-gray-dark) var(--w-gray-light) var(--w-gray-light) var(--w-gray-dark);
-  padding: 1px 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  padding: 2px 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .status-segment--main { flex: 1; min-width: 0; }
 .status-segment--right { color: var(--w-gray-dark); letter-spacing: 0.5px; }
@@ -141,7 +141,7 @@ button { font: inherit; color: inherit; }
 
 #osd {
   position: absolute; inset: 0; pointer-events: none;
-  font-family: var(--font-vhs); color: #f2f2f2; font-size: clamp(18px, 3.4vmin, 30px); line-height: 1;
+  font-family: var(--font-vhs); color: #f2f2f2; font-size: clamp(21px, 4vmin, 34px); line-height: 1;
   text-shadow: 2px 0 0 rgba(255, 40, 40, 0.45), -2px 0 0 rgba(40, 120, 255, 0.45), 0 0 6px rgba(255, 255, 255, 0.35);
   letter-spacing: 1px;
 }
@@ -163,7 +163,7 @@ button { font: inherit; color: inherit; }
   position: absolute; right: 5%; bottom: 6%;
   background: #b9c2a8; color: #1b1e16; text-shadow: none;
   border: 3px solid #222; border-radius: 6px; padding: 6px 10px 4px;
-  font-size: clamp(17px, 3vmin, 26px); line-height: 1.05; text-align: right; min-width: 6.2em;
+  font-size: clamp(20px, 3.6vmin, 30px); line-height: 1.05; text-align: right; min-width: 6.2em;
 }
 .osd-run[hidden] { display: none; }
 .osd-run small { font-size: 0.7em; }
@@ -177,24 +177,41 @@ button { font: inherit; color: inherit; }
 
 #prompt {
   position: absolute; left: 50%; top: calc(50% + 26px); transform: translateX(-50%);
-  max-width: 86%; padding: 2px 8px; pointer-events: none;
-  font-family: var(--font-vhs); font-size: clamp(17px, 3vmin, 26px); line-height: 1.1; text-align: center;
-  color: #8fa2ff; text-decoration: underline; text-shadow: 0 0 6px #000, 0 0 2px #000;
-  background: rgba(0, 0, 0, 0.55); opacity: 0; transition: opacity 0.12s;
+  width: max-content; max-width: 90%; padding: 3px 10px 4px; pointer-events: none;
+  font-family: var(--font-vhs); font-size: clamp(24px, 4.8vmin, 36px); line-height: 1.08; text-align: center;
+  color: #8fa2ff; text-shadow: 0 0 6px #000, 0 0 2px #000;
+  background: rgba(0, 0, 0, 0.62); opacity: 0; transition: opacity 0.12s;
 }
 #prompt.is-on { opacity: 1; }
+#prompt u { text-decoration: underline; text-underline-offset: 2px; }
 #prompt.is-visited { color: #c58cf0; }
+/* what a click would do, for the things that are not links */
+#prompt b { font-weight: normal; color: #ffd23a; margin-right: 0.15em; letter-spacing: 1px; }
+
+/* A line for the player, burned into the picture. Anything the game has to say goes here,
+   large, as well as in the status bar: the bar is small, and a phone on its side has none. */
+#caption {
+  position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); z-index: 4;
+  width: max-content; max-width: 90%; padding: 8px 18px 9px; pointer-events: none;
+  font-family: var(--font-vhs); font-size: clamp(27px, 5.6vmin, 42px); line-height: 1.05; text-align: center;
+  color: #f8f4e3; letter-spacing: 0.5px;
+  text-shadow: 2px 0 0 rgba(255, 40, 40, 0.4), -2px 0 0 rgba(40, 120, 255, 0.4), 0 0 6px #000;
+  background: rgba(0, 0, 0, 0.7); opacity: 0; transition: opacity 0.4s;
+}
+#caption.is-on { opacity: 1; transition: opacity 0.1s; }
+#caption small { display: block; font-size: 0.72em; line-height: 1.1; color: #ffd23a; margin-top: 4px; }
+#caption small:empty { display: none; }
 
 .exit-link {
   position: absolute; left: 12px; top: 10px; z-index: 5;
-  font-family: var(--font-ui); font-size: 14px; color: #6f86ff; text-decoration: underline;
-  background: rgba(0, 0, 0, 0.6); padding: 4px 8px; text-shadow: 0 0 4px #000;
+  font-family: var(--font-ui); font-size: 17px; color: #6f86ff; text-decoration: underline;
+  background: rgba(0, 0, 0, 0.6); padding: 5px 10px; text-shadow: 0 0 4px #000;
 }
 .exit-link[hidden] { display: none; }
 .exit-link:hover { color: #a9b6ff; }
 .stage.is-locked .exit-link::after { content: "  [Q]"; color: #888; text-decoration: none; display: inline-block; white-space: pre; }
 /* the tape counter moves down while the way out is offered */
-.stage.has-exit .osd-tl { top: calc(4.5% + 34px); }
+.stage.has-exit .osd-tl { top: calc(4.5% + 42px); }
 
 #stick {
   position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%;
@@ -226,15 +243,15 @@ button { font: inherit; color: inherit; }
   font-family: var(--font-ui); color: #000;
 }
 .alert {
-  width: min(340px, calc(100% - 32px)); pointer-events: auto;
+  width: min(440px, calc(100% - 24px)); pointer-events: auto;
   animation: alert-in 0.16s steps(3) both;
 }
 .alert.is-leaving { opacity: 0; transition: opacity 0.4s; }
 @keyframes alert-in { from { transform: translateY(-8px) scale(0.96); opacity: 0; } to { transform: none; opacity: 1; } }
-.alert-body { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px 6px; }
-.alert-icon { font-size: 24px; line-height: 1; }
-.alert-msg { font-size: 13px; line-height: 1.45; padding-top: 2px; }
-.alert-progress { font-size: 12px; color: var(--w-gray-dark); padding-top: 3px; }
+.alert-body { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px 10px; }
+.alert-icon { font-size: 32px; line-height: 1; }
+.alert-msg { font-size: 18px; line-height: 1.35; padding-top: 3px; }
+.alert-progress { font-size: 14px; color: var(--w-gray-dark); padding-top: 4px; }
 .alert-footer { display: flex; justify-content: flex-end; padding: 4px 14px 10px; }
 
 /* ── modal windows ────────────────────────────────────────── */
@@ -257,7 +274,7 @@ button { font: inherit; color: inherit; }
 .modal-body { padding: 12px; overflow: auto; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .modal-body p { line-height: 1.5; }
 .modal-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 0 12px 12px; }
-.modal-status { border-top: 1px solid var(--w-gray-dark); padding: 2px 8px; font-size: 11px; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal-status { border-top: 1px solid var(--w-gray-dark); padding: 2px 8px; font-size: 12px; color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sunken {
   background: #000; border: 2px solid;
   border-color: var(--w-gray-dark) var(--w-white) var(--w-white) var(--w-gray-dark);
@@ -266,15 +283,15 @@ button { font: inherit; color: inherit; }
 .viewer img, .viewer video { max-width: 100%; max-height: 62vh; display: block; }
 .viewer iframe { width: 100%; height: min(62vh, 520px); border: 0; background: #fff; display: block; }
 .viewer--frame { min-height: 0; }
-.kicker { font-family: var(--font-mono); font-size: 12px; color: #444; letter-spacing: 0.4px; }
-.meta { font-family: var(--font-mono); font-size: 11px; color: #666; }
+.kicker { font-family: var(--font-mono); font-size: 13px; color: #444; letter-spacing: 0.4px; }
+.meta { font-family: var(--font-mono); font-size: 12px; color: #666; }
 .big-link {
-  font-size: 17px; font-weight: bold; color: var(--link); text-decoration: underline;
+  font-size: 20px; font-weight: bold; color: var(--link); text-decoration: underline;
   overflow-wrap: anywhere; align-self: flex-start; padding: 4px 0;
 }
 .big-link.is-visited, .plain-link.is-visited { color: var(--link-visited); }
 .plain-link { color: var(--link); text-decoration: underline; overflow-wrap: anywhere; }
-.url { font-family: var(--font-mono); font-size: 11px; color: #555; overflow-wrap: anywhere; }
+.url { font-family: var(--font-mono); font-size: 12px; color: #555; overflow-wrap: anywhere; }
 .index-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .index-list b { display: block; }
 .index-list ul { list-style: none; padding-left: 14px; display: flex; flex-direction: column; gap: 3px; margin-top: 3px; }
@@ -330,8 +347,8 @@ button { font: inherit; color: inherit; }
 .enter-dialog { width: min(360px, calc(100vw - 32px)); }
 .enter-dialog-body { padding: 18px 18px 10px; display: flex; align-items: flex-start; gap: 14px; }
 .enter-dialog-warn-icon { font-size: 30px; line-height: 1; flex-shrink: 0; }
-.enter-dialog-msg { font-size: 13px; line-height: 1.5; padding-top: 3px; }
-.enter-progress { font-size: 12px; color: var(--w-gray-dark); padding-top: 4px; }
+.enter-dialog-msg { font-size: 16px; line-height: 1.45; padding-top: 3px; }
+.enter-progress { font-size: 13px; color: var(--w-gray-dark); padding-top: 4px; }
 .enter-dialog-footer { padding: 8px 18px 14px; display: flex; justify-content: flex-end; }
 .enter-hint {
   font-family: var(--font-vhs); font-size: 19px; line-height: 1.25; color: #8a8a8a; text-align: center; letter-spacing: 1px;
@@ -400,6 +417,8 @@ html.tb-chromatic-tear-on #app { animation: tb-chromatic-tear 0.07s steps(4, end
   .menu-item { padding: 1px 10px; }
   .osd-card b { font-size: 1.5em; margin-bottom: 2px; }
   .osd-card { top: 8%; }
+  /* low and narrow, between the date stamp and the stopwatch, so it stays clear of the middle */
+  #caption { bottom: 3.5%; max-width: 54%; padding: 5px 12px 6px; font-size: clamp(23px, 6.4vmin, 30px); }
 }
 
 /* ── small screens ────────────────────────────────────────── */

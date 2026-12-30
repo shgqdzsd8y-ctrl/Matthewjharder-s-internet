@@ -151,6 +151,11 @@ const GEN = {
   dark: () => make(32, 32, 101, (g, r, w, h) => { noise(g, w, h, r, [26, 26, 28], 6); }),
   black: () => make(8, 8, 103, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 8, 8); }),
   white: () => make(8, 8, 107, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8); }),
+  // one white key of the toy piano from above: ivory gone yellow, a dark line down each side
+  pianoKey: () => make(16, 16, 223, (g, r, w, h) => {
+    noise(g, w, h, r, [222, 212, 184], 5);
+    g.fillStyle = 'rgba(30,20,12,0.8)'; g.fillRect(0, 0, 1, h); g.fillRect(w - 1, 0, 1, h);
+  }),
   beige: () => make(32, 32, 109, (g, r, w, h) => {
     noise(g, w, h, r, [176, 168, 140], 6);
     g.fillStyle = 'rgba(60,50,30,0.3)'; g.fillRect(0, h - 2, w, 2);

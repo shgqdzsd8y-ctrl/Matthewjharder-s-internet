@@ -479,7 +479,10 @@ export class Jail {
       g.ui.setStatus(FINALE.release);
       g.ui.alert(FINALE.release, { hold: 12000 });
     }
-    if (T >= ASIDE + 0.2) { r.on = false; w.position.y = 0; }
+    if (T >= ASIDE + 0.2) {
+      r.on = false; w.position.y = 0;
+      g.ui.caption('The gate is open.', { hint: 'The way out is at the far end of the block.', hold: 10 });
+    }
   }
 
   /** Afterwards he never leaves. He only moves while you are not looking. */
