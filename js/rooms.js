@@ -528,14 +528,20 @@ function derDanische(f, sec, world, game) {
   f.light(0, 2.3, 14.5, [1, 0.1, 0.05], 1.0, 6);
   f.panel(tex('red'), 0, 2.59, 14.5, '-y', 0.25, 0.25, { emit: 1 });
 
-  // a television on a crate, and one chair
+  // a television on a crate, and one chair. The television has one tape and plays it round and round:
+  // snow until it is running, then the picture, letterboxed, since the tape is wider than the tube.
   f.box(tex('wood'), 0, 0, 16.3, 1.0, 0.5, 0.7, { solid: true });
   f.box(tex('dark'), 0, 0.5, 16.3, 0.95, 0.78, 0.6, { cell: 99, tint: [1.8, 1.8, 1.8] });
-  f.panel(world.staticTex.texture, 0, 0.9, 15.995, '-d', 0.76, 0.57, { ...SIGN, tint: [0.6, 0.6, 0.65] });
-  linkSign(f, game, sec.video.url, ['▶ ' + sec.label, sec.video.linkText], 0, 0.9, 15.98, '-d', 0.62, 0.27,
-    { h: 112, size: 30, bg: '#06060c' });
-  f.hit(0, 0.9, 15.8, 1.3, 1.2, 0.8, {
-    label: sec.video.linkText, verb: 'OPEN', url: sec.video.url, range: 4, onUse: () => game.ui.openEmbed(sec),
+  const snow = f.dynPanel(world.staticTex.texture, 0, 0.9, 15.995, '-d', 0.76, 0.57, { tint: [0.6, 0.6, 0.65] });
+  const bars = f.dynPanel(tex('black'), 0, 0.9, 15.99, '-d', 0.76, 0.57);
+  const picture = f.dynPanel(tex('black'), 0, 0.9, 15.985, '-d', 0.76, (0.76 * 9) / 16, { tint: [1, 1, 1.05] });
+  bars.visible = picture.visible = false;
+  const tv = (world.tv = new Reel(game, sec.film.src, AUDIO.tvGain));
+  // tap it to watch the tape properly, in a window
+  const set = f.hit(0, 0.9, 15.8, 1.3, 1.2, 0.8, {
+    label: sec.film.title, verb: 'PLAY', url: sec.film.src, range: 4,
+    // the room stands still while a window is open, so the set is stopped here; it starts again when you are back
+    onUse: () => { tv.pause(); game.ui.openVideo([{ ...sec.film, gain: AUDIO.tvGain }], 0); },
   });
   chair(f, 0, 14.3, [0.6, 0.6, 0.6]);
   f.block(0, 14.3, 0.6, 0.6);
@@ -548,12 +554,26 @@ function derDanische(f, sec, world, game) {
     perches: [{ x: 0.02, y: 0.46, d: 14.37, yaw: -Math.PI / 2 }, { x: 0.05, y: 1.28, d: 16.3, yaw: Math.PI / 2 }],
   });
 
-  const st = { logged: false };
+  const st = { logged: false, aim: 0 };
   return {
     flock,
     tick(dt, t, loc) {
       z.light.value = 0.62 + 0.38 * Math.sin(t * 2.4);    // the beacon
+      // its name comes up when you look at the set, then gets out of the way of the picture
+      st.aim = game.hot === set ? st.aim + dt : Math.max(0, st.aim - dt * 0.5);
+      set.quiet = st.aim > 1.6;
       flock.update(dt, t, loc, game);
+      // the television runs for as long as you are in here; it is heard in the cell, not down the corridor
+      tv.play();
+      const showing = tv.showing;
+      if (showing !== picture.visible) {
+        if (showing) picture.setMap(tv.texture);
+        picture.visible = bars.visible = showing; snow.visible = !showing;
+      }
+      const heard = Math.max(0, Math.min(1, (loc.d - 12.2) / 1.6));
+      tv.hear(heard);
+      const duck = heard > 0.5 || game.music.playing >= 0;
+      if (game.sound.duck !== duck) game.sound.setDuck(duck);
       if (!st.logged && loc.d > 12.4) {
         st.logged = true;
         game.sfx.buzz();
@@ -561,7 +581,13 @@ function derDanische(f, sec, world, game) {
         say(game, z, 1.8, MESSAGES[5]);
       }
     },
-    onLeave() { z.light.value = 1; game.player.wade = 0; },
+    onLeave() {
+      z.light.value = 1; game.player.wade = 0;
+      st.aim = 0; set.quiet = false;
+      tv.pause();
+      picture.visible = bars.visible = false; snow.visible = true;
+      game.sound.setDuck(game.music.playing >= 0);
+    },
   };
 }
 

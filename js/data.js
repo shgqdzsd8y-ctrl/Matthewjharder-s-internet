@@ -52,9 +52,7 @@ export const SECTIONS = [
     index: 4, slug: 'der-danische', label: 'Der Danische', wheelLabel: 'Der\nDanische',
     lines: ['[ restricted ]', 'access logged.'],
     meta: 'ACCESS :: LEVEL 04 — INDEX_05',
-    video: { embed: 'https://www.youtube-nocookie.com/embed/05p_Z1_ZIGM?si=DbRmewaVUsBzSMio',
-             url: 'https://www.youtube.com/watch?v=05p_Z1_ZIGM', host: 'youtube.com',
-             linkText: 'Watch on YouTube', frameTitle: 'YouTube video player' },
+    film: { src: 'media/der-danische/autobahn.mp4', title: 'Autobahn' },   // loops on the cell's television; 16:9
   },
   {
     index: 5, slug: 'music', label: 'Music', wheelLabel: 'Music',
@@ -135,6 +133,7 @@ export const AUDIO = {
   musicGain: 0.3,
   finalVideoVolume: 0.2,
   reelGain: 0.18,            // the film in the Videography room, level with the music room
+  tvGain: 0.6,               // the television in Der Danische: a much quieter recording, brought up to the same level
   speaker: 'media/mixer/speaker.mp3',   // the desk's SPEAKER channel (synthesized; see README)
   clipGain: 0.03,            // the running page's videos
   exitVideoGain: 0.005,

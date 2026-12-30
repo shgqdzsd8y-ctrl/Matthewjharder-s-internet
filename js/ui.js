@@ -70,6 +70,7 @@ export class UI {
   caption(text, { hint = '', hold = 4.5 } = {}) {
     clearTimeout(this.captionTimer);
     this.captionKey = text || null;
+    this.captionSticky = !!text && hold <= 0;       // up until it is taken down: alerts leave it alone
     if (!text) { this.captionEl.classList.remove('is-on'); return; }
     this.captionEl.firstElementChild.textContent = text;
     this.captionEl.lastElementChild.textContent = hint;
@@ -94,8 +95,17 @@ export class UI {
   }
 
   // ── alerts ──────────────────────────────────────────────────
-  /** A SYSTEM_ALERT.EXE box that does not stop the game. */
+  /**
+   * A SYSTEM_ALERT.EXE box that does not stop the game. On a phone or tablet the box would sit
+   * on top of a third of the picture, so there the same words are a caption instead.
+   */
   alert(text, { progress = false, hold = 5200 } = {}) {
+    if (this.game.player.touchMode) {
+      this.setStatus(text);
+      // a caption that is waiting on the player (an offer still open) is not talked over
+      if (!this.captionSticky) this.caption(text, { hint: progress ? `${this.game.state.count}/${SECTIONS.length} completed` : '', hold: hold / 1000 });
+      return;
+    }
     const box = el('div', { class: 'dialog alert', role: 'alert' },
       el('div', { class: 'dialog-titlebar' },
         el('span', { class: 'dialog-titlebar-icon', text: '⚠', 'aria-hidden': 'true' }),
@@ -211,13 +221,13 @@ export class UI {
   openVideo(list, index) {
     let i = index;
     const video = readable(el('video', { controls: true, playsinline: true, preload: 'metadata' }));
-    // the level the running page played its clips at, through the bus so phones obey it too
-    this.game.sound.route(video, AUDIO.clipGain);
+    // the level the running page played its clips at (or the clip's own), through the bus so phones obey it too
+    this.game.sound.route(video, list[index].gain ?? AUDIO.clipGain);
     const cap = el('p', { class: 'kicker' });
     const show = (play) => {
       const c = list[i];
       video.src = c.src; video.poster = c.thumb || '';
-      cap.textContent = `${c.title}  (${i + 1}/${list.length})`;
+      cap.textContent = list.length > 1 ? `${c.title}  (${i + 1}/${list.length})` : c.title;
       this.game.state.visitLink(c.src);
       if (play) { const p = video.play(); if (p && p.catch) p.catch(() => {}); }
     };
@@ -228,8 +238,10 @@ export class UI {
       onClose: () => this.game.sound.setDuck(this.game.music.playing >= 0),
       body: [el('div', { class: 'sunken viewer' }, video), cap],
       footer: [
-        el('button', { type: 'button', class: 'win98-btn', text: '◀ Prev', onclick: () => step(-1) }),
-        el('button', { type: 'button', class: 'win98-btn', text: 'Next ▶', onclick: () => step(1) }),
+        ...(list.length > 1 ? [
+          el('button', { type: 'button', class: 'win98-btn', text: '◀ Prev', onclick: () => step(-1) }),
+          el('button', { type: 'button', class: 'win98-btn', text: 'Next ▶', onclick: () => step(1) }),
+        ] : []),
         this.closeBtn(),
       ],
     });
@@ -251,31 +263,6 @@ export class UI {
     this.window({
       title: `${sec.label.toUpperCase()} — ${s.host}`, wide: true, status: s.url,
       body: [...this.header(sec), this.link(s.url, `${s.linkText} ↗`), el('p', { class: 'url', text: s.url }), frame, note,
-        el('p', { class: 'meta', text: sec.meta })],
-      footer: [load, this.closeBtn()],
-    });
-  }
-
-  /** Der Danische: the video, embedded on request, plus the link. */
-  openEmbed(sec) {
-    const v = sec.video;
-    const frame = el('div', { class: 'sunken viewer viewer--frame' });
-    const note = el('p', { class: 'meta', hidden: true, text: 'If the player stays blank, embedding is blocked here — use the link.' });
-    const load = el('button', {
-      type: 'button', class: 'win98-btn', text: '▶ Play here',
-      onclick: () => {
-        note.hidden = false;
-        frame.replaceChildren(el('iframe', {
-          src: v.embed, title: v.frameTitle, referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: true,
-          allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share',
-        }));
-        load.disabled = true; this.game.state.visitLink(v.url); this.game.sound.setDuck(true);
-      },
-    });
-    this.window({
-      title: `${sec.label.toUpperCase()} — ACCESS LOGGED`, wide: true, status: v.url,
-      onClose: () => this.game.sound.setDuck(this.game.music.playing >= 0),
-      body: [...this.header(sec), this.link(v.url, `${v.linkText} ↗`), el('p', { class: 'url', text: v.url }), frame, note,
         el('p', { class: 'meta', text: sec.meta })],
       footer: [load, this.closeBtn()],
     });
@@ -364,7 +351,7 @@ export class UI {
     return el('ul', { class: 'index-list' }, SECTIONS.map((sec) => {
       const L = [];
       if (sec.site) L.push(this.link(sec.site.url, `${sec.site.host} ↗`, 'plain-link'));
-      if (sec.video) L.push(this.link(sec.video.url, `${sec.video.linkText} ↗`, 'plain-link'));
+      if (sec.film) L.push(this.link(sec.film.src, `${sec.film.title} (mp4)`, 'plain-link'));
       for (const p of sec.photos || []) L.push(this.link(p.full || p.src, p.caption, 'plain-link'));
       if (sec.raw && !IN_PREVIEW) L.push(this.link(sec.raw.href, sec.raw.linkText, 'plain-link', { download: true }));
       for (const t of sec.tracks || []) L.push(this.link(t.src, `${t.title} (mp3)`, 'plain-link'));

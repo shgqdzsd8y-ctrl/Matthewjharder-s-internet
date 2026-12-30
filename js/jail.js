@@ -21,12 +21,17 @@ const END = 28.2;         // far end of the block
 const CELLS = 8;          // barred cells down each side
 
 // The tape, in seconds. The guest's animation on it is one 4.5 s loop until the cut.
+// One line has been taken out of the recording ("You'll have to come with me": you are
+// already in the cell), 1.6 s of it from 11.4 s, so everything after that sits 1.6 s
+// earlier than on the original, and the loop skips the same 1.6 s to stay with the picture.
 const LOOP = 4.5;
-const BACK0 = 9.0, BACK1 = 12.6;      // he backs away down the corridor
-const CUT = 21.75;                    // the hard cut: he is at the door
-const GATE0 = 22.8, GATE1 = 24.4;     // the gate rolls across
-const SEAL = 26.6;                    // the note
-const TAPE_END = 33.9;
+const SNIP_AT = 11.4, SNIP = 1.6;
+const BACK0 = 9.0, BACK1 = 11.4;      // he backs away down the corridor, while the authorities are notified
+const WATCHER = 11.8;                 // something else is in here
+const CUT = 20.15;                    // the hard cut: he is at the door
+const GATE0 = 21.2, GATE1 = 22.8;     // the gate rolls across
+const SEAL = 25.0;                    // the note
+const TAPE_END = 32.3;
 const D_NEAR = 6.0, D_FAR = 15.5, D_DOOR = 4.4;
 
 // The other ending. HIS is the cell the tape shows the shadow in: the second on the left.
@@ -38,7 +43,7 @@ const HIT = [0, 1.1, 2.0], BREAK = 2.9, DOWN = 3.45, OUT = 4.4, AT_GATE = 7.6, L
 const mix = (a, b, u) => a + (b - a) * clamp01(u);
 
 // images/ending/guest.png: 8 x 6 cells cut from the tape. 0-35 the sunglasses loop
-// at 8 fps; 36-45 the last second before the gate, at 10 fps from 21.8 s.
+// at 8 fps; 36-45 the last second before the gate, at 10 fps from just after the cut.
 const COLS = 8, ROWS = 6, SPR_H = 1.8, SPR_W = (1.8 * 112) / 144;
 const GRIN = 45, ARMS_CROSSED = 16;
 
@@ -342,15 +347,15 @@ export class Jail {
     }
     const T = s.T;
     if (T < CUT) {
-      this.setFrame(Math.floor((T % LOOP) * 8) % 36);
+      this.setFrame(Math.floor(((T < SNIP_AT ? T : T + SNIP) % LOOP) * 8) % 36);
       const u = clamp01((T - BACK0) / (BACK1 - BACK0));
       this.place(0, D_NEAR + (D_FAR - D_NEAR) * u * u * (3 - 2 * u));
       // and something else is in here with the two of you
       const w = this.world.watcher;
-      if (!s.replay && T > 13.4 && !w.visible) { w.position.copy(this.frame.P(-2.05, 0, 8.7)); w.visible = true; }
+      if (!s.replay && T > WATCHER && !w.visible) { w.position.copy(this.frame.P(-2.05, 0, 8.7)); w.visible = true; }
     } else {
       if (!s.cut) this.cutToDoor();
-      this.setFrame(36 + Math.max(0, Math.min(9, Math.floor((T - 21.8) * 10))));
+      this.setFrame(36 + Math.max(0, Math.min(9, Math.floor((T - CUT - 0.05) * 10))));
       this.place(0, D_DOOR);
     }
     if (!s.replay) {

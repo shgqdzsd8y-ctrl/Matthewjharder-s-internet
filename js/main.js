@@ -154,6 +154,7 @@ class Game {
   unlockTape() {
     if (!this.sound.ctx) return;
     if (this.state.opened >= 1) this.world.reel.unlock();          // the Videography room's film, the same way
+    if (this.state.opened >= 4) this.world.tv.unlock();            // and the television in Der Danische
     if (this.state.opened >= SECTIONS.length - 1) this.world.jail.unlock();
   }
 

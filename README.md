@@ -4,7 +4,7 @@
 
 You stand in an octagonal room with a roulette wheel. Each spin opens the next of eight doors, in the same fixed order the old site used (AV → Videography → Photography → Apps → Der Danische → Music → Writing → Running). Behind every door is a room holding that section's content. Anything blue and underlined is a link: click it and a Win98 window opens with the real `<a href>`.
 
-Once all eight rooms have been visited, going back to the wheel puts you in a cell instead. The ending tape plays there, the purple guest from it stands in the corridor as a flat sprite that always faces you, and the gate shuts when the tape says so. The "Unless..." link is on a note on the bars. Tap the guest to play the tape again.
+Once all eight rooms have been visited, going back to the wheel puts you in a cell instead. The ending tape plays there, the purple guest from it stands in the corridor as a flat sprite that always faces you, and the gate shuts when the tape says so. The "Unless..." link is on a note on the bars. Tap the guest to play the tape again. The tape is the old site's ending video with one line taken out ("You'll have to come with me": you are already in the cell); the 1.6 seconds are gone from picture and sound alike, and `js/jail.js` notes where.
 
 There are two endings, and the Running room decides which. When the voice there says "walk and drink some water", a dark figure steps out ahead of you holding a glass. Take it or walk past.
 
@@ -12,6 +12,8 @@ There are two endings, and the Running room decides which. When the voice there 
 - **You took it:** the same figure is in the cell opposite yours. Once the joke on the note has had time to land (a few seconds after you have opened it, or about half a minute after the tape if you never do), it shakes its bars down, walks to your gate, unlocks it and stands aside. The prompt reads "Sometimes it pays to accept the hospitality of shadows." The door under the EXIT sign at the end of the block leads back to the wheel, and you are not put back in the cell again.
 
 Whatever the game has to tell you is written large on the picture, as a caption near the bottom, with a smaller yellow line under it when there is something to do about it ("It is holding out a glass of water." / "Tap the glass to take it, or walk on."). The status bar still gets the same words, but it is small, and a phone on its side does not show it at all. The label under the centre dot says what a tap would do ("TAKE Water", "PLAY Frost"); a link's label is its name alone, underlined.
+
+On a desktop the building's passing remarks ("This session is being logged.") arrive as `SYSTEM_ALERT.EXE` boxes. On a touch screen a box covers too much of the picture, so there the same words are captions and no box is drawn. The windows that hold links, and the first dialog, are the same everywhere.
 
 The front-of-house desk in the AV room works: nine channels and a main fader. Drag a fader cap (or tap its slot) and tap `MUTE`. Six channels are a small synthesized loop, `ROOM` is the room's own sound, and channel 8 is not labelled.
 
@@ -38,6 +40,8 @@ In the Music room the tapes do not stay clean. A few seconds into a track it sta
 Against the left wall of the Music room is a toy piano: one octave, C to C, eight white keys and five black, every one a few cents out. Tap a key to play it, or hold and slide along them. Leave it alone and turn your back, and now and then it plays a few notes by itself.
 
 On a desk by the door of the Writing room is a typewriter: an open-framed black office machine of about 1910, with round glass keys and gold lining. Every tap is one keystroke, with the bell near the end of the line and the carriage thrown back after it. Whichever key you press, it types what it was going to type; the page is too small to read from where you stand, so the line is captioned as it goes.
+
+The television in Der Danische's cell has one tape, *Autobahn*, and plays it round and round, letterboxed. It is heard in the cell and not down the corridor. Tap the set to watch it properly in a window; the set stops while the window is open. The file is `media/der-danische/autobahn.mp4`, a 480×270 copy of the original at about 3 MB (`film.src` in `js/data.js`). The tape opens with its own warning about flashing light, and means it.
 
 Der Danische is full of geese, wall to wall, about a hundred and eighty of them. They give way only as far as they must, so you wade: walking speed drops to under a third. They close up again behind you, every head follows you, and they go quiet if you stand still.
 
@@ -95,7 +99,7 @@ js/lowpoly.js       what those three are modelled with: quads, boxes, limbs, ins
 js/switcher.js      the AV room's video switcher and the slide it puts on the screen
 js/piano.js         the toy piano in the Music room
 js/typewriter.js    the typewriter in the Writing room, and what it types
-js/reel.js          the looping film on the Videography room's screen
+js/reel.js          the looping film on the Videography room's screen, and the tape on Der Danische's television
 js/body.js          the player's own figure, seen only in the mirror and in the darkroom print
 js/desk.js          the mixing desk as an object: panel, meters, what a click lands on
 js/mixer.js         the mixing desk as sound: channels, faders, the loop
